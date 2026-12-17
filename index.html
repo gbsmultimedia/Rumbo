@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0A0A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Rumbo · GPS</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@300..900&family=Hanken+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" data-screen="plan">
+
+  <!-- ============ PLANIFICAR ============ -->
+  <section id="plan" class="screen dotgrid" aria-label="Planificar ruta">
+    <header class="topbar">
+      <div class="brand">rumbo<span class="brand-dot"></span></div>
+      <div class="gps-status label"><span id="gpsLed" class="led off"></span><span id="gpsText">Buscando GPS</span></div>
+      <button id="btnSettings" class="icon-btn" aria-label="Avisos y ajustes">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4"/></svg>
+      </button>
+    </header>
+
+    <h1 class="hl">¿A dónde<br><span class="thin">vamos hoy?</span></h1>
+
+    <div class="ab-card">
+      <div class="ab-fields">
+        <div class="ab-row">
+          <label for="from" class="ab-tag">A</label>
+          <input id="from" autocomplete="off" placeholder="Origen" enterkeyhint="next">
+        </div>
+        <div class="ab-row">
+          <label for="to" class="ab-tag b">B</label>
+          <input id="to" autocomplete="off" placeholder="¿A dónde vas?" enterkeyhint="search">
+        </div>
+      </div>
+      <button id="btnSwap" class="icon-btn sq" aria-label="Intercambiar origen y destino">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg>
+      </button>
+      <ul id="suggest" class="suggest" role="listbox" hidden></ul>
+    </div>
+
+    <div class="block">
+      <div class="label">Cómo vas</div>
+      <div class="modes" role="group" aria-label="Medio de transporte">
+        <button class="mode" data-mode="coche" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-3l2.2-5.2A2 2 0 0 1 7 6.5h10a2 2 0 0 1 1.8 1.3L21 13v3H3zM3 13h18M6.5 16v2.5M17.5 16v2.5"/></svg>
+          <span>Coche</span>
+        </button>
+        <button class="mode" data-mode="bici" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 18.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM18.5 18.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5.5 15l4-7h6l3 7M9.5 8L8 5H6M15.5 8l-5 7"/></svg>
+          <span>Bici</span>
+        </button>
+        <button class="mode" data-mode="pie" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM10 21l2-6 3 3v3M9 12l2-5 4 3 3 1M11 7l-3 2-1 3"/></svg>
+          <span>A pie</span>
+        </button>
+      </div>
+      <div id="bikePrefs" class="pills" hidden>
+        <button class="pill" data-bike="carril" aria-pressed="true">Carril bici y calles tranquilas</button>
+        <button class="pill" data-bike="rapida" aria-pressed="false">Más directa</button>
+      </div>
+    </div>
+
+    <div id="routeCard" class="tile route-card" hidden>
+      <div class="label row"><span>Ruta recomendada</span><b id="rcTag"></b></div>
+      <div class="rc-main">
+        <span id="rcMin" class="big">—</span><span id="rcMinU" class="big-u">min</span>
+        <span id="rcMeta" class="rc-meta"></span>
+      </div>
+      <div id="rcBar" class="rc-bar"></div>
+      <div id="rcNote" class="rc-note"></div>
+      <div id="slotPlan" class="map-slot"></div>
+    </div>
+    <div id="planMsg" class="plan-msg" hidden></div>
+
+    <div id="planAlertsBlock" class="block" hidden>
+      <div class="label row"><span>En tu ruta</span><button id="btnSeeAlerts" class="link-btn">Ver avisos →</button></div>
+      <ul id="planAlerts" class="mini-alerts"></ul>
+    </div>
+
+    <div class="plan-actions">
+      <label class="sim-toggle"><input type="checkbox" id="simToggle"> <span>Simular trayecto (para probar sin moverte)</span></label>
+      <div class="row-btns">
+        <button id="btnStart" class="btn-solid" disabled>Iniciar ruta <span aria-hidden="true">→</span></button>
+        <button id="btnStartMirror" class="icon-btn round" aria-label="Iniciar en modo espejo" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M6 10V5h12v5M6 14v5h12v-5"/><path class="sig-stroke" d="M12 6.5v2M12 15.5v2"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ NAVEGACIÓN ============ -->
+  <section id="nav" class="screen" aria-label="Navegación">
+    <div id="slotNav" class="map-slot full"></div>
+
+    <div class="nav-top">
+      <div class="man-card" aria-live="polite">
+        <div id="manIcon" class="man-icon"></div>
+        <div class="man-text">
+          <div class="man-dist"><span id="manDist">—</span><span id="manDistU" class="u"></span></div>
+          <div id="manText" class="man-instr">Calculando…</div>
+          <div id="manStreet" class="man-street"></div>
+        </div>
+      </div>
+      <div id="nextChip" class="next-chip" hidden></div>
+      <div id="banner" class="banner" role="status" hidden>
+        <div id="bnIcon" class="bn-icon"></div>
+        <div class="bn-text">
+          <div id="bnKick" class="bn-kick"></div>
+          <div id="bnTitle" class="bn-title"></div>
+          <div id="bnSub" class="bn-sub"></div>
+        </div>
+        <button id="bnClose" class="icon-btn sq" aria-label="Cerrar aviso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </div>
+
+    <div class="speed-box"><span id="speed">0</span><span class="u">km/h</span></div>
+    <button id="btnRecenter" class="recenter" hidden>Centrar</button>
+    <div id="simBadge" class="sim-badge label" hidden>Simulación</div>
+
+    <div class="nav-sheet">
+      <div class="grab"></div>
+      <div class="ns-row">
+        <div class="ns-col">
+          <span class="label">Llegada</span>
+          <span id="eta" class="ns-big">--:--</span>
+        </div>
+        <div id="remain" class="ns-remain"></div>
+        <div class="ns-col right">
+          <span class="label">Exterior</span>
+          <span id="temp" class="ns-temp">—</span>
+        </div>
+      </div>
+      <div class="row-btns">
+        <button id="btnMirror" class="btn-solid">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M6 10V5h12v5M6 14v5h12v-5"/></svg>Modo espejo
+        </button>
+        <button id="btnAlerts" class="icon-btn round" aria-label="Avisos en la ruta">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg>
+          <span id="alertDot" class="dot-badge" hidden></span>
+        </button>
+        <button id="btnStop" class="icon-btn round" aria-label="Terminar ruta">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ AVISOS Y AJUSTES ============ -->
+  <section id="sheet" class="sheet dotgrid" aria-label="Avisos en tu ruta" hidden>
+    <header class="topbar">
+      <button id="btnSheetBack" class="icon-btn sq" aria-label="Volver">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <span class="label">Mejor con el vehículo parado</span>
+    </header>
+    <h2 class="hl small">Avisos<br><span class="thin">en tu ruta</span></h2>
+
+    <div class="tile wx">
+      <div class="label row"><span>Tiempo en el trayecto</span><b id="wxHead"></b></div>
+      <div id="wxBars" class="wx-bars"><div class="wx-empty">Calcula una ruta para ver la previsión.</div></div>
+    </div>
+
+    <ul id="alertList" class="timeline"></ul>
+
+    <div class="settings">
+      <button class="switch" data-set="calma" role="switch" aria-checked="true"><span><b>Modo calma al conducir</b><small>En marcha solo avisos importantes, de uno en uno</small></span><i></i></button>
+      <button class="switch" data-set="voz" role="switch" aria-checked="true"><span><b>Indicaciones por voz</b><small>Frases cortas, sin mirar la pantalla</small></span><i></i></button>
+      <button class="switch" data-set="heladas" role="switch" aria-checked="true"><span><b>Alerta de heladas</b><small>Cuando en la ruta baje de 3 °C</small></span><i></i></button>
+      <div class="key-row">
+        <label for="ttKey"><b>Tráfico en tiempo real</b><small>Clave gratuita de TomTom (developer.tomtom.com). Sin ella no hay avisos de atascos ni accidentes.</small></label>
+        <input id="ttKey" type="password" autocomplete="off" placeholder="Pega aquí tu clave">
+      </div>
+      <p class="credits">Mapas © colaboradores de OpenStreetMap. Rutas: OSRM y BRouter. Tiempo: Open‑Meteo. Búsqueda: Photon.</p>
+    </div>
+  </section>
+
+  <!-- ============ MODO ESPEJO (HUD) ============ -->
+  <section id="hud" class="hud" aria-label="Modo espejo" hidden>
+    <div id="hudInner" class="hud-inner flip-v">
+      <div class="hud-main">
+        <div id="hudArrow" class="hud-arrow"></div>
+        <div class="hud-text">
+          <div class="hud-dist"><span id="hudDist">—</span><span id="hudDistU" class="u"></span></div>
+          <div id="hudStreet" class="hud-street"></div>
+        </div>
+      </div>
+      <div class="hud-foot">
+        <div id="hudAlert" class="hud-alert" hidden></div>
+        <div class="hud-speed"><span id="hudSpeed">0</span><span class="u">km/h</span></div>
+        <div id="hudEta" class="hud-eta">--:--</div>
+      </div>
+    </div>
+    <div class="hud-ctrl">
+      <button id="hudExit" class="icon-btn sq" aria-label="Salir del modo espejo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button id="hudFlip" class="hud-btn" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M8 8l4-4 4 4M8 16l4 4 4-4"/></svg><span id="hudFlipLabel">Ver normal</span></button>
+      <button id="hudAxis" class="hud-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7l-4 5 4 5M16 7l4 5-4 5"/></svg><span id="hudAxisLabel">Eje ↕</span></button>
+    </div>
+  </section>
+
+  <div id="toast" class="toast" role="alert" hidden></div>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

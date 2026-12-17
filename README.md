@@ -1,1 +1,87 @@
-# Rumbo
+# Rumbo · GPS para coche, bici y a pie
+
+App web instalable (PWA): se abre en el navegador del móvil y se puede añadir a la pantalla de inicio como si fuera una app.
+
+## Qué hace
+
+- **Ruta de A a B** en coche, en bici o a pie. A es tu ubicación por defecto; B lo buscas escribiendo.
+- **Bici:** puedes elegir entre «Carril bici y calles tranquilas» o «Más directa». La app indica qué porcentaje de la ruta va por vía ciclista.
+- **Navegación paso a paso:** la próxima maniobra en grande, la siguiente si está cerca, velocidad, hora de llegada y temperatura exterior. Si te sales de la ruta, la recalcula sola.
+- **Indicaciones por voz** con frases cortas, en español.
+- **Modo espejo:** pantalla negra con la flecha y los metros en grande, invertida para que se lea en el reflejo del parabrisas.
+  - «Ver normal» quita la inversión.
+  - «Eje ↕ / ↔» cambia el eje de inversión, según cómo coloques el móvil.
+- **Avisos que no distraen:** sale un solo aviso a la vez, por orden de importancia, se dice por voz y se oculta solo. Con el «Modo calma», en marcha solo aparecen los importantes. Avisa de:
+  - **Lluvia:** cuándo empezará a llover en el punto de la ruta por el que vas a pasar.
+  - **Heladas:** un aviso de riesgo cuando en la ruta baja de 3 °C, y otro de peligro cuando hay 0 °C o lluvia engelante.
+  - **Viento fuerte, niebla y cambio de tiempo** en el destino.
+  - **Atascos, accidentes, cortes y obras.** Necesitan una clave gratuita de TomTom (ver más abajo).
+- **Simular trayecto:** recorre la ruta sin moverte, para probar la app.
+
+## Cómo ponerla en el móvil
+
+La geolocalización solo funciona en una dirección **https**. La forma más sencilla y gratuita es GitHub Pages:
+
+1. Sube esta carpeta a un repositorio de GitHub.
+2. En el repositorio, ve a **Settings → Pages**, elige la rama `main` y la carpeta `/ (root)`, y guarda.
+3. En un minuto tendrás una dirección del tipo `https://tu-usuario.github.io/rumbo/`.
+4. Ábrela en el móvil y dale permiso de ubicación.
+5. Añádela a la pantalla de inicio:
+   - **Android (Chrome):** menú ⋮ → «Añadir a pantalla de inicio».
+   - **iPhone (Safari):** botón Compartir → «Añadir a pantalla de inicio».
+
+Para probarla en el ordenador:
+
+```bash
+cd rumbo && python3 -m http.server 8000
+```
+
+Después abre `http://localhost:8000`. Marca «Simular trayecto» si no tienes GPS.
+
+## Tráfico en tiempo real (opcional)
+
+1. Crea una cuenta gratuita en developer.tomtom.com y copia tu clave (API key).
+2. En la app, abre el botón de ajustes (arriba a la derecha) y pega la clave en «Tráfico en tiempo real».
+
+La clave se guarda solo en tu móvil. Sin ella, la app funciona igual pero no avisa de atascos ni accidentes.
+
+## Uso del modo espejo
+
+- Usa un soporte antideslizante para el salpicadero. El texto debe quedar hacia el cristal.
+- Pon el brillo al máximo; si es posible, úsalo de noche o con luz baja.
+- Prepara la ruta antes de arrancar. La app está pensada para no tocarla mientras conduces.
+- En Android la pantalla se pone en horizontal y a pantalla completa. En iPhone no se puede bloquear el giro desde una web: gira el móvil a mano.
+
+## Servicios que usa (gratuitos, sin cuenta)
+
+| Para qué | Servicio |
+|---|---|
+| Mapa | OpenStreetMap (teselas oscurecidas con un filtro) |
+| Rutas en coche y a pie | OSRM (routing.openstreetmap.de) |
+| Rutas en bici | BRouter (brouter.de); si falla, OSRM bici |
+| Búsqueda de direcciones | Photon (photon.komoot.io) |
+| Tiempo, lluvia y temperaturas | Open‑Meteo |
+| Tráfico (opcional) | TomTom Traffic Incidents |
+
+Son servicios públicos pensados para un uso personal y moderado. Si la app se va a usar mucho o a publicar para otras personas, hay que pasar a servidores propios o de pago (Mapbox, MapTiler, Stadia, TomTom, HERE…). Solo cambiarían las direcciones de `js/api.js` y del mapa en `js/app.js`.
+
+## Limitaciones conocidas
+
+- Es una app web: si apagas la pantalla o cambias de app, el GPS se pausa. Mientras navegas, la app pide mantener la pantalla encendida.
+- No hay datos de límites de velocidad ni carriles.
+- La hora de llegada en coche no tiene en cuenta el tráfico.
+- La previsión del tiempo es por zonas de unos kilómetros. El aviso de hielo es preventivo: la carretera puede estar más fría que el aire en puentes y zonas de sombra.
+
+## Estructura
+
+```
+index.html            Pantallas (planificar, navegación, avisos, modo espejo)
+styles.css            Estilo (negro, rejilla de puntos, tipografía Doto, acento rojo)
+js/app.js             Interfaz, GPS, navegación, voz y modo espejo
+js/api.js             Búsqueda, rutas, tiempo y tráfico
+js/alerts.js          Análisis del tiempo y del tráfico, y gestor de avisos
+js/guide.js           Textos e iconos de las maniobras
+js/geo.js             Cálculos geográficos y formatos
+sw.js, manifest.webmanifest, icons/   Instalación como app
+vendor/leaflet/       Librería del mapa (Leaflet 1.9.4, licencia BSD)
+```

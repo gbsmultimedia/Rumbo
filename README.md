@@ -8,7 +8,10 @@ App web instalable (PWA): se abre en el navegador del móvil y se puede añadir 
 - **Bici:** puedes elegir entre «Carril bici y calles tranquilas» o «Más directa». La app indica qué porcentaje de la ruta va por vía ciclista.
 - **Navegación paso a paso:** la próxima maniobra en grande, la siguiente si está cerca, velocidad, hora de llegada y temperatura exterior. Si te sales de la ruta, la recalcula sola.
 - **Indicaciones por voz** con frases cortas, en español.
-- **Modo espejo:** pantalla negra con la flecha y los metros en grande, invertida para que se lea en el reflejo del parabrisas.
+- **Modo espejo:** pantalla negra, invertida para que se lea en el reflejo del parabrisas.
+  - Mientras sigues el rumbo solo se ve una flecha recta enorme, sin números.
+  - A menos de 300 m de un giro aparecen la flecha del giro, la cuenta atrás en metros y la calle.
+  - Si va a llover, hay hielo, viento, niebla o tráfico, aparece un gran símbolo de aviso (nube con lluvia, copo de hielo…) con una palabra y cuándo o dónde.
   - «Ver normal» quita la inversión.
   - «Eje ↕ / ↔» cambia el eje de inversión, según cómo coloques el móvil.
 - **Avisos que no distraen:** sale un solo aviso a la vez, por orden de importancia, se dice por voz y se oculta solo. Con el «Modo calma», en marcha solo aparecen los importantes. Avisa de:

@@ -190,13 +190,18 @@
     <div id="hudInner" class="hud-inner flip-v">
       <div class="hud-main">
         <div id="hudArrow" class="hud-arrow"></div>
-        <div class="hud-text">
-          <div class="hud-dist"><span id="hudDist">—</span><span id="hudDistU" class="u"></span></div>
-          <div id="hudStreet" class="hud-street"></div>
+        <div class="hud-side">
+          <div id="hudNear" class="hud-text" hidden>
+            <div class="hud-dist"><span id="hudDist">—</span><span id="hudDistU" class="u"></span></div>
+            <div id="hudStreet" class="hud-street"></div>
+          </div>
+          <div id="hudWarn" class="hud-warn" hidden>
+            <div id="hudWarnIcon" class="hw-icon"></div>
+            <div id="hudWarnText" class="hw-text"></div>
+          </div>
         </div>
       </div>
       <div class="hud-foot">
-        <div id="hudAlert" class="hud-alert" hidden></div>
         <div class="hud-speed"><span id="hudSpeed">0</span><span class="u">km/h</span></div>
         <div id="hudEta" class="hud-eta">--:--</div>
       </div>

@@ -258,7 +258,8 @@ export function hudText(a, s, secPerM) {
 /* ---------------- Gestor de avisos ---------------- */
 
 export class AlertCenter {
-  constructor({ onShow, onHide, speak, settings }) {
+  constructor({ onShow, onHide, speak, settings, holdMs }) {
+    this.holdMs = holdMs || ((a) => (a.sev >= 3 ? 20000 : 12000));
     this.sources = {};
     this.shown = new Map();
     this.current = null;
@@ -306,7 +307,7 @@ export class AlertCenter {
     this.onShow(a);
     if (this.settings().voz && a.say) this.speak(a.say, a.sev >= 3);
     clearTimeout(this.hideTimer);
-    this.hideTimer = setTimeout(() => this.dismiss(), a.sev >= 3 ? 20000 : 12000);
+    this.hideTimer = setTimeout(() => this.dismiss(), this.holdMs(a));
   }
   dismiss() {
     clearTimeout(this.hideTimer);

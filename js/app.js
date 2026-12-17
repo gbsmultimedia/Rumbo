@@ -471,6 +471,8 @@ function renderPlanAlerts() {
 
 const alerts = new AlertCenter({
   settings: () => settings,
+  // En el modo espejo el aviso se queda más tiempo, porque no hay que tocar la pantalla para verlo.
+  holdMs: (a) => ($('hud').hidden ? (a.sev >= 3 ? 20000 : 12000) : (a.sev >= 3 ? 45000 : 25000)),
   speak: (t, urgent) => speak(t, urgent),
   onShow: (a) => {
     const c = COLORS[a.kind];
@@ -490,14 +492,15 @@ const alerts = new AlertCenter({
 });
 $('bnClose').addEventListener('click', () => alerts.dismiss());
 
+// En el modo espejo los avisos se ven como un gran símbolo de peligro (nube con lluvia, hielo…).
 function renderHudAlert() {
   const a = alerts.current;
-  const el = $('hudAlert');
+  const el = $('hudWarn');
   if (!a) { el.hidden = true; return; }
   el.hidden = false;
   el.style.setProperty('--c', COLORS[a.kind]);
-  el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[a.kind]}"/></svg>`;
-  el.append(hudText(a, state.nav ? state.nav.s : 0, secPerM()));
+  $('hudWarnIcon').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[a.kind]}"/></svg>`;
+  $('hudWarnText').textContent = hudText(a, state.nav ? state.nav.s : 0, secPerM());
 }
 
 /* ---------------- Panel de avisos y ajustes ---------------- */
@@ -578,6 +581,7 @@ $('ttKey').addEventListener('change', () => {
 
 /* ---------------- Navegación ---------------- */
 
+const HUD_NEAR = 300; // metros
 const SPEAK_AT = { coche: [800, 250, 60], bici: [200, 50], pie: [80, 20] };
 const ZOOM = { coche: 17, bici: 17, pie: 18 };
 let wakeLock = null;
@@ -703,7 +707,11 @@ function renderGuidance() {
   const kmh = Math.round(nav.speed * 3.6);
   $('speed').textContent = kmh;
   // HUD
-  $('hudArrow').innerHTML = arrowSvg(g);
+  // Modo espejo: mientras sigues el rumbo, solo una flecha recta enorme;
+  // a menos de HUD_NEAR metros de la maniobra, su flecha con la cuenta atrás y la calle.
+  const near = dist <= HUD_NEAR;
+  $('hudArrow').innerHTML = arrowSvg(near ? g : { type: 'continue', mod: 'straight' });
+  $('hudNear').hidden = !near;
   $('hudDist').textContent = d.n;
   $('hudDistU').textContent = d.u;
   $('hudStreet').textContent = g.name || maneuverText(g);
@@ -756,8 +764,10 @@ function arrive() {
   $('manText').textContent = 'Has llegado';
   $('manStreet').textContent = state.to ? state.to.label : '';
   $('hudArrow').innerHTML = arrowSvg({ type: 'arrive' });
+  $('hudNear').hidden = false;
   $('hudDist').textContent = 'FIN';
   $('hudDistU').textContent = '';
+  $('hudStreet').textContent = state.to ? state.to.label : '';
   speak('Has llegado a tu destino', true);
   toast('Has llegado a tu destino');
   setTimeout(() => { if (state.nav === nav) stopNav(); }, 8000);

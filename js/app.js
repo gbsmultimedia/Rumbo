@@ -18,8 +18,19 @@ const save = () => localStorage.setItem('rumbo', JSON.stringify(settings));
 function applyTheme() {
   document.documentElement.dataset.theme = settings.claro ? 'claro' : 'oscuro';
   document.querySelector('meta[name="theme-color"]').content = settings.claro ? '#F5F3EE' : '#0A0A0A';
+  const b = $('btnTheme');
+  b.setAttribute('aria-pressed', String(!!settings.claro));
+  b.setAttribute('aria-label', settings.claro ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro');
 }
 applyTheme();
+$('btnTheme').addEventListener('click', () => {
+  settings.claro = !settings.claro;
+  save();
+  // Transición suave de colores al cambiar.
+  document.documentElement.classList.add('theme-anim');
+  applyTheme();
+  setTimeout(() => document.documentElement.classList.remove('theme-anim'), 600);
+});
 
 /* ---------------- Estado ---------------- */
 
@@ -596,7 +607,6 @@ document.querySelectorAll('.switch').forEach((b) => b.addEventListener('click', 
   save();
   b.setAttribute('aria-checked', String(settings[k]));
   if (k === 'heladas' && state.route) refreshWeather(state.nav ? state.nav.s : 0);
-  if (k === 'claro') applyTheme();
 }));
 // Comprueba la clave de TomTom pidiendo las incidencias de ahora alrededor de ti.
 let keyChecked = '';

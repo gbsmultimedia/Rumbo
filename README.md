@@ -71,7 +71,7 @@ Los horarios salen de los datos abiertos (GTFS) del Transporte Urbano Comarcal, 
   - «Ver normal / Volver a espejo» invierte la imagen para que se lea bien reflejada en el cristal.
   - «Eje» cambia hacia dónde se invierte (según cómo pongas el móvil).
   - «Estirar» (×1, ×1,25 o ×1,5) alarga la imagen hacia el cristal para compensar la inclinación del parabrisas.
-- En ajustes, «Modo claro» pone la app en blanco con letra negra. El modo espejo sigue siempre en negro.
+- El botón del sol y la luna, arriba junto a los ajustes, cambia la app entre modo oscuro y modo claro (blanco con letra negra). El modo espejo sigue siempre en negro.
 
 ## Uso del modo espejo
 

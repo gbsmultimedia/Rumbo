@@ -48,6 +48,12 @@ svg:not(.leaflet-zoom-animated){width:22px;height:22px;fill:none;stroke:currentC
 .brand{font-family:var(--f-dot);font-weight:800;font-size:26px;letter-spacing:-.01em;display:flex;align-items:baseline;gap:2px}
 .brand-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--signal);box-shadow:0 0 10px var(--signal-glow)}
 .gps-status{margin-left:auto;display:flex;align-items:center;gap:8px}
+/* Botón de modo claro/oscuro: en oscuro muestra el sol (pasar a claro), en claro la luna. */
+.topbar .theme-btn{margin-right:-4px;overflow:hidden}
+.theme-btn svg{position:absolute;transition:transform .5s cubic-bezier(.22,.8,.24,1),opacity .35s}
+.theme-btn .ic-moon{opacity:0;transform:rotate(-90deg) scale(.5)}
+html[data-theme="claro"] .theme-btn .ic-sun{opacity:0;transform:rotate(90deg) scale(.5)}
+html[data-theme="claro"] .theme-btn .ic-moon{opacity:1;transform:none}
 .hl{font-family:var(--f-dot);font-weight:800;font-size:38px;line-height:.95;letter-spacing:-.02em}
 .hl.small{font-size:34px}
 .hl .thin{font-weight:300;color:var(--ash)}
@@ -320,4 +326,5 @@ svg:not(.leaflet-zoom-animated){width:22px;height:22px;fill:none;stroke:currentC
 .toast{position:fixed;left:16px;right:16px;bottom:calc(24px + var(--sb));z-index:3000;background:var(--bone);color:var(--void);border-radius:16px;padding:14px 16px;font-weight:600;box-shadow:0 20px 40px -10px #000}
 
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+html.theme-anim *,html.theme-anim *::before,html.theme-anim *::after{transition:background-color .45s,color .45s,border-color .45s,fill .45s,stroke .45s,transform .5s cubic-bezier(.22,.8,.24,1),opacity .35s!important}
 html[data-theme="claro"] .switch i::after{background:#FFF;box-shadow:0 1px 3px rgba(0,0,0,.35)}

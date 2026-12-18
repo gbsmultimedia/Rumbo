@@ -83,7 +83,12 @@ async function osrmRoute(profile, a, b) {
       const m = st.maneuver;
       const idx = nearestIndex(coords, [m.location[1], m.location[0]], last);
       last = idx;
-      steps.push({ idx, type: m.type, mod: m.modifier || 'straight', exit: m.exit || null, name: st.name || st.ref || '' });
+      // Carriles (si OpenStreetMap los tiene): los de la intersección de la maniobra.
+      const it = st.intersections && st.intersections[0];
+      const lanes = it && it.lanes && it.lanes.length > 1
+        ? it.lanes.map((l) => ({ ind: l.indications || ['none'], ok: !!l.valid, use: l.valid_indication || null }))
+        : null;
+      steps.push({ idx, type: m.type, mod: m.modifier || 'straight', exit: m.exit || null, name: st.name || st.ref || '', lanes });
     }
   }
   return { coords, cum: cumulative(coords), distance: r.distance, duration: r.duration, steps, cyclePct: null, ascend: null, source: 'osrm-' + profile };
@@ -142,6 +147,44 @@ export async function getRoute(mode, bikePref, a, b) {
     console.warn('BRouter falló, uso OSRM bici', e);
     return osrmRoute('bike', a, b);
   }
+}
+
+/* ---------------- Límites de velocidad ---------------- */
+
+// OSRM no da los límites de velocidad; BRouter sí trae la etiqueta maxspeed de
+// OpenStreetMap en cada tramo. Pedimos la misma ruta en coche a BRouter y
+// devolvemos su geometría con el límite de cada tramo (null si no está etiquetado).
+const ES_LIMITS = { 'ES:urban': 50, 'ES:rural': 90, 'ES:trunk': 100, 'ES:motorway': 120, 'ES:living_street': 20, 'ES:zone20': 20, 'ES:zone30': 30, 'ES:zone:30': 30 };
+
+function parseMaxspeed(tags) {
+  const m = /(?:^|\s)maxspeed=(\S+)/.exec(tags || '');
+  if (!m) return null;
+  const v = m[1];
+  if (ES_LIMITS[v]) return ES_LIMITS[v];
+  const n = parseInt(v, 10);
+  if (!n || n < 5 || n > 150) return null;
+  return /mph/.test(v) ? Math.round(n * 1.609) : n;
+}
+
+export async function getSpeedLimits(a, b) {
+  const url = `${BROUTER}?lonlats=${a[1]},${a[0]}|${b[1]},${b[0]}&profile=car-fast&alternativeidx=0&format=geojson`;
+  const data = await getJSON(url, { timeout: 25000 });
+  const f = data.features && data.features[0];
+  if (!f) throw new Error('Sin ruta');
+  const coords = f.geometry.coordinates.map((c) => [c[1], c[0]]);
+  // lim[k] = límite del tramo que termina en el punto k.
+  const lim = new Array(coords.length).fill(null);
+  const msgs = f.properties.messages || [];
+  let ci = 0;
+  for (let i = 1; i < msgs.length; i++) {
+    const lon = Number(msgs[i][0]) / 1e6, lat = Number(msgs[i][1]) / 1e6;
+    let j = ci;
+    while (j < coords.length - 1 && (Math.abs(coords[j][0] - lat) > 3e-6 || Math.abs(coords[j][1] - lon) > 3e-6)) j++;
+    const v = parseMaxspeed(msgs[i][9]);
+    for (let k = ci + 1; k <= j; k++) lim[k] = v;
+    ci = j;
+  }
+  return { coords, lim };
 }
 
 /* ---------------- Tiempo ---------------- */

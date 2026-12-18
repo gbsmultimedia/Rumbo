@@ -4,6 +4,10 @@ const SIDE = { left: 'a la izquierda', right: 'a la derecha' };
 
 export function isSilent(step) {
   if (step.type === 'depart') return true;
+  // La salida de la rotonda ya va dicha en «toma la 2.ª salida»: no se repite.
+  if (step.type === 'exit roundabout' || step.type === 'exit rotary') return true;
+  // «Usa el carril» solo cuenta si hay que cambiar de carril.
+  if (step.type === 'use lane') return !laneInfo(step.lanes);
   if (['new name', 'continue', 'notification', 'use lane'].includes(step.type) && (!step.mod || step.mod === 'straight')) return true;
   return false;
 }
@@ -23,6 +27,10 @@ export function maneuverText(step) {
   if (type === 'off ramp') return 'Toma la salida ' + SIDE[sideOf(mod)];
   if (type === 'on ramp') return 'Toma la incorporación ' + (mod === 'straight' ? '' : SIDE[sideOf(mod)]);
   if (type === 'merge') return 'Incorpórate';
+  if (type === 'use lane') {
+    const li = laneInfo(step.lanes);
+    return li ? 'Colócate ' + li.where : 'Sigue recto';
+  }
   switch (mod) {
     case 'straight': return 'Sigue recto';
     case 'slight left': return 'Gira ligeramente a la izquierda';
@@ -64,5 +72,56 @@ export function maneuverPath(step) {
 }
 
 export function arrowSvg(step, cls = '') {
-  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${maneuverPath(step)}"/></svg>`;
+  // En las rotondas, el número de salida dentro del círculo.
+  const ex = step && step.exit && (step.type === 'roundabout' || step.type === 'rotary' || step.type === 'roundabout turn')
+    ? `<text x="11" y="12.1" text-anchor="middle" font-size="6" font-weight="800" fill="currentColor" stroke="none" font-family="Hanken Grotesk, system-ui, sans-serif">${step.exit}</text>` : '';
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${maneuverPath(step)}"/>${ex}</svg>`;
+}
+
+/* ---------------- Carriles ---------------- */
+
+// Flechas de carril dibujadas desde la base (12,22), para poder superponer
+// varias en el mismo carril (p. ej. recto y derecha).
+const LANE_PATHS = {
+  straight: 'M12 22V4M7.5 8.5 12 4l4.5 4.5',
+  none: 'M12 22V4M7.5 8.5 12 4l4.5 4.5',
+  'slight right': 'M12 22v-8l6-8M13.5 5.5H18V10',
+  'slight left': 'M12 22v-8L6 6M10.5 5.5H6V10',
+  right: 'M12 22v-9a4 4 0 0 1 4-4h5M18 6l3 3-3 3',
+  left: 'M12 22v-9a4 4 0 0 0-4-4H3M6 6 3 9l3 3',
+  'sharp right': 'M12 22V9l7 8M19 12v5h-5',
+  'sharp left': 'M12 22V9l-7 8M5 12v5h5',
+  uturn: 'M12 22V11a3.5 3.5 0 0 0-7 0v5M2.5 13.5 5 16l2.5-2.5',
+  merge_to_left: 'M12 22v-8L6 6M10.5 5.5H6V10',
+  merge_to_right: 'M12 22v-8l6-8M13.5 5.5H18V10'
+};
+
+// ¿Merece la pena enseñar los carriles? Solo si hay varios y no valen todos.
+// Devuelve dónde colocarse: «en el carril derecho», «en los carriles de la izquierda»…
+export function laneInfo(lanes) {
+  if (!lanes || lanes.length < 2) return null;
+  const ok = lanes.map((l, i) => (l.ok ? i : -1)).filter((i) => i >= 0);
+  if (!ok.length || ok.length === lanes.length) return null;
+  const n = lanes.length, k = ok.length;
+  const hasL = ok[0] === 0, hasR = ok[k - 1] === n - 1;
+  let where;
+  if (hasL && !hasR) where = k === 1 ? 'en el carril izquierdo' : 'en los carriles de la izquierda';
+  else if (hasR && !hasL) where = k === 1 ? 'en el carril derecho' : 'en los carriles de la derecha';
+  else if (k === 1 && n % 2 === 1 && ok[0] === (n - 1) / 2) where = 'en el carril central';
+  else if (k === 1) where = `en el ${['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'sexto'][ok[0]] || ok[0] + 1 + '.º'} carril por la izquierda`;
+  else where = 'en los carriles centrales';
+  return { lanes, where };
+}
+
+// Una fila de flechas, una por carril; las que valen, resaltadas.
+export function lanesHtml(lanes) {
+  return lanes.map((l) => {
+    const paths = l.ind.map((ind) => {
+      const on = l.ok && (!l.use || l.use === ind || l.ind.length === 1);
+      return `<path class="${on ? 'on' : 'off'}" d="${LANE_PATHS[ind] || LANE_PATHS.straight}"/>`;
+    });
+    // Primero las apagadas, para que la resaltada quede encima.
+    paths.sort((a, b) => (a.includes('"on"') ? 1 : 0) - (b.includes('"on"') ? 1 : 0));
+    return `<span class="lane${l.ok ? ' ok' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths.join('')}</svg></span>`;
+  }).join('');
 }

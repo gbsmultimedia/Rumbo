@@ -117,6 +117,7 @@
           <div id="manStreet" class="man-street"></div>
         </div>
       </div>
+      <div id="manLanes" class="lanes nav-lanes" aria-label="Carriles" hidden></div>
       <div id="nextChip" class="next-chip" hidden></div>
       <div id="banner" class="banner" role="status" hidden>
         <div id="bnIcon" class="bn-icon"></div>
@@ -129,7 +130,10 @@
       </div>
     </div>
 
-    <div class="speed-box"><span id="speed">0</span><span class="u">km/h</span></div>
+    <div class="speed-wrap">
+      <div id="speedBox" class="speed-box"><span id="speed">0</span><span class="u">km/h</span></div>
+      <div id="speedLimit" class="limit-sign" aria-label="Límite de velocidad" hidden></div>
+    </div>
     <button id="btnRecenter" class="recenter" hidden>Centrar</button>
     <div id="simBadge" class="sim-badge label" hidden>Simulación</div>
 
@@ -197,6 +201,7 @@
       <button class="switch" data-set="calma" role="switch" aria-checked="true"><span><b>Modo calma al conducir</b><small>En marcha solo avisos importantes, de uno en uno</small></span><i></i></button>
       <button class="switch" data-set="voz" role="switch" aria-checked="true"><span><b>Indicaciones por voz</b><small>Frases cortas, sin mirar la pantalla</small></span><i></i></button>
       <button class="switch" data-set="heladas" role="switch" aria-checked="true"><span><b>Alerta de heladas</b><small>Cuando en la ruta baje de 3 °C</small></span><i></i></button>
+      <button class="switch" data-set="claro" role="switch" aria-checked="false"><span><b>Modo claro</b><small>Fondo blanco y letra negra. El modo espejo sigue siempre en negro</small></span><i></i></button>
       <div class="key-row">
         <label for="ttKey"><b>Tráfico en tiempo real</b><small>Clave gratuita de TomTom (my.tomtom.com). Sin ella no hay avisos de atascos ni accidentes.</small></label>
         <input id="ttKey" type="password" autocomplete="off" placeholder="Pega aquí tu clave">
@@ -208,29 +213,46 @@
 
   <!-- ============ MODO ESPEJO (HUD) ============ -->
   <section id="hud" class="hud" aria-label="Modo espejo" hidden>
-    <div id="hudInner" class="hud-inner flip-v">
-      <div class="hud-main">
-        <div id="hudArrow" class="hud-arrow"></div>
-        <div class="hud-side">
-          <div id="hudNear" class="hud-text" hidden>
-            <div class="hud-dist"><span id="hudDist">—</span><span id="hudDistU" class="u"></span></div>
-            <div id="hudStreet" class="hud-street"></div>
+    <div class="hud-stage">
+      <div id="hudInner" class="hud-inner">
+        <!-- La flecha siempre; a su lado, por turnos y con transición suave:
+             el nombre de la calle, la distancia (a menos de 300 m) o un aviso. -->
+        <div id="hudMain" class="hud-main" data-side="none">
+          <div class="hud-arrow-wrap">
+            <div id="hudArrow" class="hud-arrow"></div>
+            <div id="hudLanes" class="lanes hud-lanes" hidden></div>
           </div>
-          <div id="hudWarn" class="hud-warn" hidden>
-            <div id="hudWarnIcon" class="hw-icon"></div>
-            <div id="hudWarnText" class="hw-text"></div>
+          <div class="hud-side">
+            <div class="hud-panel p-street">
+              <div id="hudStreetInstr" class="hs-instr"></div>
+              <div id="hudStreetName" class="hs-name"></div>
+            </div>
+            <div class="hud-panel p-dist">
+              <div class="hud-dist"><span id="hudDist">—</span><span id="hudDistU" class="u"></span></div>
+              <div id="hudStreet" class="hud-street"></div>
+            </div>
+            <div class="hud-panel p-warn">
+              <div id="hudWarn" class="hud-warn">
+                <div id="hudWarnIcon" class="hw-icon"></div>
+                <div id="hudWarnText" class="hw-text"></div>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-      <div class="hud-foot">
-        <div class="hud-speed"><span id="hudSpeed">0</span><span class="u">km/h</span></div>
-        <div id="hudEta" class="hud-eta">--:--</div>
+        <div class="hud-foot">
+          <div id="hudWarnMini" class="hud-warn-mini" hidden></div>
+          <span class="hud-foot-gap"></span>
+          <div id="hudLimit" class="limit-sign" hidden></div>
+          <div id="hudSpeedBox" class="hud-speed"><span id="hudSpeed">0</span><span class="u">km/h</span></div>
+          <div id="hudEta" class="hud-eta">--:--</div>
+        </div>
       </div>
     </div>
     <div class="hud-ctrl">
       <button id="hudExit" class="icon-btn sq" aria-label="Salir del modo espejo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <button id="hudFlip" class="hud-btn" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M8 8l4-4 4 4M8 16l4 4 4-4"/></svg><span id="hudFlipLabel">Ver normal</span></button>
       <button id="hudAxis" class="hud-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7l-4 5 4 5M16 7l4 5-4 5"/></svg><span id="hudAxisLabel">Eje ↕</span></button>
+      <button id="hudStretch" class="hud-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4M4 12h16"/></svg><span id="hudStretchLabel">Estirar ×1</span></button>
     </div>
   </section>
 

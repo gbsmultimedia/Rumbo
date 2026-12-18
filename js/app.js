@@ -1,7 +1,7 @@
 // Rumbo · GPS para coche, bici y a pie, con modo espejo y avisos que no distraen.
-import { haversine, bearing, snapToRoute, pointAtDistance, fmtDist, fmtDistText, fmtMin, fmtClock, spokenDist } from './geo.js';
-import { searchPlaces, reverseGeocode, getRoute, getWeather, getIncidents } from './api.js';
-import { isSilent, maneuverText, spokenManeuver, arrowSvg } from './guide.js';
+import { haversine, bearing, snapToRoute, pointAtDistance, fmtDist, fmtDistText, fmtMin, fmtClock, spokenDist, matchLimits } from './geo.js';
+import { searchPlaces, reverseGeocode, getRoute, getWeather, getIncidents, getSpeedLimits } from './api.js';
+import { isSilent, maneuverText, arrowSvg, laneInfo, lanesHtml } from './guide.js';
 import { initBusScreen } from './bus.js';
 import { AlertCenter, analyzeWeather, analyzeIncidents, samplePoints, routeBBox, kickText, hudText, COLORS, ICONS } from './alerts.js';
 
@@ -10,9 +10,16 @@ const params = new URLSearchParams(location.search);
 
 /* ---------------- Ajustes ---------------- */
 
-const DEFAULTS = { calma: true, voz: true, heladas: true, ttKey: '', mode: 'coche', bike: 'carril', flip: true, axis: 'v', recents: [] };
+const DEFAULTS = { calma: true, voz: true, heladas: true, ttKey: '', mode: 'coche', bike: 'carril', flip: true, axis: 'v', stretch: 1, claro: false, recents: [] };
 const settings = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('rumbo') || '{}'));
 const save = () => localStorage.setItem('rumbo', JSON.stringify(settings));
+
+// Modo claro u oscuro de la app (el modo espejo siempre es negro).
+function applyTheme() {
+  document.documentElement.dataset.theme = settings.claro ? 'claro' : 'oscuro';
+  document.querySelector('meta[name="theme-color"]').content = settings.claro ? '#F5F3EE' : '#0A0A0A';
+}
+applyTheme();
 
 /* ---------------- Estado ---------------- */
 
@@ -328,7 +335,14 @@ async function computeRoute({ silent = false } = {}) {
     if (seq !== state.routeSeq) return null;
     route.mode = mode;
     route.guide = route.steps.filter((s) => !isSilent(s));
+    route.limits = null;
     state.route = route;
+    // Límites de velocidad (de OpenStreetMap, vía BRouter), en segundo plano.
+    if (mode === 'coche') {
+      getSpeedLimits(a, b)
+        .then((br) => { if (state.route === route) route.limits = matchLimits(route, br); })
+        .catch((e) => console.warn('Sin límites de velocidad', e));
+    }
     alerts.set('wx', []);
     alerts.set('traffic', []);
     if (!silent) {
@@ -374,13 +388,13 @@ function renderRouteCard() {
   if (mode === 'bici') {
     const pct = r.cyclePct;
     tag = pct != null ? `${pct} % carril bici` : 'Ruta en bici';
-    if (pct != null) { seg(Math.max(pct, 1), '#7AF0E6'); seg(Math.max(100 - pct, 1), '#5A5955'); } else seg(1, '#7AF0E6');
+    if (pct != null) { seg(Math.max(pct, 1), 'var(--ice)'); seg(Math.max(100 - pct, 1), 'var(--smoke)'); } else seg(1, 'var(--ice)');
     note = settings.bike === 'carril' ? 'Prioriza vías ciclistas y calles con poco tráfico' : 'Más directa: puede usar calles con tráfico';
     if (r.ascend) note += ` · desnivel +${Math.round(r.ascend)} m`;
   } else if (mode === 'pie') {
-    tag = 'A pie'; seg(1, '#EDEBE4'); note = 'Ruta peatonal';
+    tag = 'A pie'; seg(1, 'var(--bone)'); note = 'Ruta peatonal';
   } else {
-    tag = 'Más rápida'; seg(1, '#EDEBE4');
+    tag = 'Más rápida'; seg(1, 'var(--bone)');
     note = !settings.ttKey ? 'Sin tráfico en tiempo real (añade tu clave en ajustes)'
       : state.ttOk === false ? 'La clave de TomTom no funciona: revísala en ajustes'
       : 'Con avisos de tráfico en tiempo real';
@@ -448,7 +462,7 @@ function renderPlanAlerts() {
   $('planAlertsBlock').hidden = false;
   if (!list.length) {
     const li = document.createElement('li');
-    li.innerHTML = '<span class="d" style="background:#5A5955"></span>';
+    li.innerHTML = '<span class="d" style="background:var(--smoke)"></span>';
     const t = document.createElement('span');
     t.className = 't';
     t.textContent = state.weatherOk === false ? 'Previsión del tiempo no disponible ahora' : state.weatherOk ? 'Sin avisos: buen viaje' : 'Consultando tiempo y tráfico…';
@@ -501,12 +515,15 @@ $('bnClose').addEventListener('click', () => alerts.dismiss());
 // En el modo espejo los avisos se ven como un gran símbolo de peligro (nube con lluvia, hielo…).
 function renderHudAlert() {
   const a = alerts.current;
-  const el = $('hudWarn');
-  if (!a) { el.hidden = true; return; }
-  el.hidden = false;
-  el.style.setProperty('--c', COLORS[a.kind]);
-  $('hudWarnIcon').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[a.kind]}"/></svg>`;
-  $('hudWarnText').textContent = hudText(a, state.nav ? state.nav.s : 0, secPerM());
+  if (a) {
+    const icon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[a.kind]}"/></svg>`;
+    $('hudWarn').style.setProperty('--c', COLORS[a.kind]);
+    $('hudWarnIcon').innerHTML = icon;
+    $('hudWarnText').textContent = hudText(a, state.nav ? state.nav.s : 0, secPerM());
+    $('hudWarnMini').style.setProperty('--c', COLORS[a.kind]);
+    $('hudWarnMini').innerHTML = icon;
+  }
+  updateHudSide();
 }
 
 /* ---------------- Panel de avisos y ajustes ---------------- */
@@ -525,12 +542,12 @@ function renderSheet() {
       const wet = (sl.prec || 0) >= 0.2;
       if (wet && !rainAt) rainAt = sl.at;
       const cold = sl.temp != null && sl.temp <= 3;
-      col.innerHTML = `<div class="bar-box"><i style="height:${h}px;background:${wet ? '#FFB000' : '#2A2A28'}"></i></div>` +
-        `<span class="t" style="color:${cold ? '#7AF0E6' : '#EDEBE4'}">${sl.temp != null ? Math.round(sl.temp) + '°' : '–'}</span><span class="h">${sl.at}</span>`;
+      col.innerHTML = `<div class="bar-box"><i style="height:${h}px;background:${wet ? 'var(--amber)' : 'var(--line)'}"></i></div>` +
+        `<span class="t" style="color:${cold ? 'var(--ice)' : 'var(--bone)'}">${sl.temp != null ? Math.round(sl.temp) + '°' : '–'}</span><span class="h">${sl.at}</span>`;
       bars.appendChild(col);
     }
     $('wxHead').textContent = rainAt ? 'Lluvia ' + rainAt : 'Sin lluvia';
-    $('wxHead').style.color = rainAt ? '#FFB000' : '';
+    $('wxHead').style.color = rainAt ? 'var(--amber)' : '';
   } else {
     bars.innerHTML = `<div class="wx-empty">${state.weatherOk === false ? 'La previsión no está disponible ahora mismo.' : 'Calcula una ruta para ver la previsión.'}</div>`;
     $('wxHead').textContent = '';
@@ -548,7 +565,7 @@ function renderSheet() {
   for (const a of list) {
     const c = COLORS[a.kind];
     const li = document.createElement('li');
-    li.innerHTML = `<div class="tl-rail"><span class="d" style="background:${c};box-shadow:0 0 0 3px #0A0A0A,0 0 10px ${c}"></span><span class="ln"></span></div>`;
+    li.innerHTML = `<div class="tl-rail"><span class="d" style="background:${c};box-shadow:0 0 0 3px var(--void),0 0 10px ${c}"></span><span class="ln"></span></div>`;
     const body = document.createElement('div');
     body.className = 'tl-body';
     const k = document.createElement('div'); k.className = 'tl-kick'; k.style.color = c; k.textContent = kickText(a, s, secPerM());
@@ -579,6 +596,7 @@ document.querySelectorAll('.switch').forEach((b) => b.addEventListener('click', 
   save();
   b.setAttribute('aria-checked', String(settings[k]));
   if (k === 'heladas' && state.route) refreshWeather(state.nav ? state.nav.s : 0);
+  if (k === 'claro') applyTheme();
 }));
 // Comprueba la clave de TomTom pidiendo las incidencias de ahora alrededor de ti.
 let keyChecked = '';
@@ -618,9 +636,19 @@ $('ttKey').addEventListener('change', () => {
 
 /* ---------------- Navegación ---------------- */
 
-const HUD_NEAR = 300; // metros
-const SPEAK_AT = { coche: [800, 250, 60], bici: [200, 50], pie: [80, 20] };
+const HUD_NEAR = 300;     // metros: por debajo, el modo espejo enseña la distancia
+const STREET_MS = 6000;   // lo que dura el nombre de la calle en grande en el modo espejo
 const ZOOM = { coche: 17, bici: 17, pie: 18 };
+const STRAIGHT = { type: 'continue', mod: 'straight' };
+// Distancias a las que habla la voz. Solo la primera dice la calle (y el carril);
+// la última es «Ahora…». En coche depende de la velocidad.
+function voiceLevels(mode, speed) {
+  if (mode === 'coche') return speed > 18 ? [1800, 600, 180] : [500, 70];
+  if (mode === 'bici') return [150, 30];
+  return [60, 15];
+}
+// Separación mínima entre dos frases sobre la misma maniobra.
+const VOICE_GAP = { coche: 150, bici: 40, pie: 15 };
 let wakeLock = null;
 let timers = [];
 
@@ -631,13 +659,25 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && state.nav) keepAwake();
 });
 
+const isRoundabout = (g) => ['roundabout', 'rotary', 'roundabout turn'].includes(g.type);
+
+// Frase de una maniobra. La calle y el carril solo cuando `first` (la primera vez).
+function phrase(g, first) {
+  let t = maneuverText(g);
+  if (first && g.name && g.type !== 'arrive' && g.type !== 'use lane') t += (isRoundabout(g) ? ', hacia ' : ' por ') + g.name;
+  const li = first && g.type !== 'use lane' ? laneInfo(g.lanes) : null;
+  if (li) t += '. Colócate ' + li.where;
+  return t;
+}
+
 function startNav({ mirror = false } = {}) {
   const route = state.route;
   if (!route) return;
   const sim = $('simToggle').checked || !state.gps;
   if (!state.gps && !$('simToggle').checked) toast('Sin GPS: arranco en modo simulación');
-  state.nav = { s: 0, idx: 0, off: 0, lastReroute: 0, said: {}, sim, simS: 0, arrived: false, speed: 0 };
+  state.nav = { s: 0, idx: 0, off: 0, lastReroute: 0, vs: {}, sim, simS: 0, arrived: false, speed: 0, over: false, hudNear: false };
   alerts.reset();
+  hudSt.until = 0;
   follow = true;
   $('btnRecenter').hidden = true;
   $('simBadge').hidden = !sim;
@@ -649,9 +689,11 @@ function startNav({ mirror = false } = {}) {
   const g = nextGuide(0);
   if (g) {
     const d0 = route.cum[g.idx];
-    speak(g.type === 'arrive' ? `Ruta iniciada. Destino a ${spokenDist(d0)}` : `Ruta iniciada. En ${spokenDist(d0)}, ${spokenManeuver(g).toLowerCase()}`, true);
+    speak(g.type === 'arrive' ? `Ruta iniciada. Destino a ${spokenDist(d0)}` : `Ruta iniciada. En ${spokenDist(d0)}, ${phrase(g, true).toLowerCase()}`, true);
     // No repetimos los avisos de voz que ya cubre esta primera frase.
-    state.nav.said[route.guide.indexOf(g)] = new Set(SPEAK_AT[route.mode].filter((lv) => lv >= d0 * 0.6));
+    const covered = voiceLevels(route.mode, 0).filter((lv) => lv >= d0 * 0.6);
+    state.nav.vs[route.guide.indexOf(g)] = { last: covered.length ? Math.min(...covered) : Infinity, lastD: d0, named: true };
+    if (g.type !== 'arrive') showHudStreet(g);
   }
   timers.push(setInterval(() => refreshWeather(state.nav ? state.nav.s : 0), 10 * 60 * 1000));
   timers.push(setInterval(refreshTraffic, 3 * 60 * 1000));
@@ -666,6 +708,7 @@ function stopNav() {
   timers = [];
   alerts.dismiss();
   state.nav = null;
+  hudSt.until = 0;
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   exitHud();
@@ -712,17 +755,41 @@ function onFix(fix) {
   alerts.tick({ s: nav.s, speed: nav.speed, mode: route.mode });
 }
 
+// Velocidad y límite. Si te pasas, el número se enmarca en rojo y parpadea
+// suavemente hasta que bajes (con 2 km/h de margen para no parpadear por el ruido del GPS).
+function renderSpeed(kmh) {
+  const nav = state.nav, route = state.route;
+  const lim = route.mode === 'coche' && route.limits ? route.limits[Math.min(nav.idx + 1, route.limits.length - 1)] : null;
+  if (!lim) nav.over = false;
+  else if (kmh >= lim + 3) nav.over = true;
+  else if (kmh <= lim) nav.over = false;
+  for (const id of ['speedLimit', 'hudLimit']) {
+    $(id).hidden = !lim;
+    if (lim) $(id).textContent = lim;
+  }
+  $('speedBox').classList.toggle('over', nav.over);
+  $('hudSpeedBox').classList.toggle('over', nav.over);
+  $('speed').textContent = kmh;
+  $('hudSpeed').textContent = kmh;
+}
+
 function renderGuidance() {
   const nav = state.nav, route = state.route;
   const g = nextGuide(nav.s);
   const gi = route.guide.indexOf(g);
   const dist = route.cum[g.idx] - nav.s;
   const d = fmtDist(dist);
+  const levels = voiceLevels(route.mode, nav.speed);
+  const lanes = laneInfo(g.lanes);
   $('manIcon').innerHTML = arrowSvg(g);
   $('manDist').textContent = d.n;
   $('manDistU').textContent = d.u;
   $('manText').textContent = maneuverText(g);
   $('manStreet').textContent = g.name || '';
+  // Carriles: desde que toca prepararse para la maniobra.
+  const showLanes = !!lanes && dist <= Math.max(levels[0], 800);
+  $('manLanes').hidden = !showLanes;
+  if (showLanes) $('manLanes').innerHTML = lanesHtml(lanes.lanes);
   // Siguiente maniobra si está cerca de la actual.
   const g2 = route.guide[gi + 1];
   const chip = $('nextChip');
@@ -741,36 +808,43 @@ function renderGuidance() {
   $('eta').textContent = eta;
   $('remain').innerHTML = '';
   $('remain').append(`${m.n} ${m.u}`, document.createElement('br'), fmtDistText(remaining));
-  const kmh = Math.round(nav.speed * 3.6);
-  $('speed').textContent = kmh;
-  // HUD
-  // Modo espejo: mientras sigues el rumbo, solo una flecha recta enorme;
-  // a menos de HUD_NEAR metros de la maniobra, su flecha con la cuenta atrás y la calle.
+  renderSpeed(Math.round(nav.speed * 3.6));
+  // Modo espejo. Lejos de la maniobra: flecha recta, tenue. Al acercarse, la flecha
+  // de la maniobra (y los carriles) va ganando intensidad; a menos de HUD_NEAR, la distancia.
+  const prep = levels[0];
   const near = dist <= HUD_NEAR;
-  $('hudArrow').innerHTML = arrowSvg(near ? g : { type: 'continue', mod: 'straight' });
-  $('hudNear').hidden = !near;
+  const showMan = dist <= prep || near;
+  const intensity = near ? 1 : showMan ? 0.6 + 0.4 * Math.min(1, Math.max(0, (prep - dist) / Math.max(1, prep - HUD_NEAR))) : 0.45;
+  setHudArrow(showMan ? g : STRAIGHT, showMan ? gi : -1);
+  $('hudMain').style.setProperty('--int', intensity.toFixed(2));
+  const hudLanes = !!lanes && showMan;
+  $('hudLanes').hidden = !hudLanes;
+  if (hudLanes) {
+    $('hudLanes').innerHTML = lanesHtml(lanes.lanes);
+    $('hudLanes').style.setProperty('--n', lanes.lanes.length);
+  }
   $('hudDist').textContent = d.n;
   $('hudDistU').textContent = d.u;
   $('hudStreet').textContent = g.name || maneuverText(g);
-  $('hudSpeed').textContent = kmh;
   $('hudEta').textContent = eta;
+  nav.hudNear = near;
   if (alerts.current) {
     $('bnKick').textContent = kickText(alerts.current, nav.s, secPerM());
     renderHudAlert();
-  }
-  // Voz
-  const levels = SPEAK_AT[route.mode];
-  const said = nav.said[gi] || (nav.said[gi] = new Set());
-  for (let i = 0; i < levels.length; i++) {
-    const lv = levels[i];
-    const last = i === levels.length - 1;
-    if (said.has(lv) || dist > lv) continue;
-    // Si ya estamos por debajo del siguiente umbral, nos saltamos este.
-    if (!last && dist <= levels[i + 1]) { said.add(lv); continue; }
-    said.add(lv);
-    if (g.type === 'arrive') speak(last ? 'Estás llegando a tu destino' : `En ${spokenDist(dist)}, llegarás a tu destino`);
-    else speak(last ? 'Ahora, ' + spokenManeuver(g).toLowerCase() : `En ${spokenDist(dist)}, ${spokenManeuver(g).toLowerCase()}`);
-    break;
+  } else updateHudSide();
+  // Voz: habla al cruzar cada distancia de `levels` (si ya pasó varias, solo la última).
+  const vs = nav.vs[gi] || (nav.vs[gi] = { last: Infinity, lastD: Infinity, named: false });
+  const crossed = levels.filter((lv) => dist <= lv);
+  if (!crossed.length) return;
+  const lv = Math.min(...crossed);
+  if (lv >= vs.last || vs.lastD - dist < VOICE_GAP[route.mode]) return;
+  const now = lv === levels[levels.length - 1];
+  const first = !vs.named;
+  vs.last = lv; vs.lastD = dist; vs.named = true;
+  if (g.type === 'arrive') speak(now ? 'Estás llegando a tu destino' : `En ${spokenDist(dist)}, llegarás a tu destino`);
+  else {
+    speak(now ? 'Ahora, ' + phrase(g, first).toLowerCase() : `En ${spokenDist(dist)}, ${phrase(g, first).toLowerCase()}`);
+    if (first) showHudStreet(g);
   }
 }
 
@@ -786,7 +860,7 @@ async function reroute(p) {
   const r = await computeRoute({ silent: true });
   state.from = from;
   if (r && state.nav) {
-    Object.assign(state.nav, { s: 0, idx: 0, said: {}, simS: 0 });
+    Object.assign(state.nav, { s: 0, idx: 0, vs: {}, simS: 0 });
     renderGuidance();
   }
 }
@@ -800,11 +874,14 @@ function arrive() {
   $('manDistU').textContent = '';
   $('manText').textContent = 'Has llegado';
   $('manStreet').textContent = state.to ? state.to.label : '';
-  $('hudArrow').innerHTML = arrowSvg({ type: 'arrive' });
-  $('hudNear').hidden = false;
-  $('hudDist').textContent = 'FIN';
-  $('hudDistU').textContent = '';
-  $('hudStreet').textContent = state.to ? state.to.label : '';
+  $('manLanes').hidden = true;
+  setHudArrow({ type: 'arrive' }, 'fin');
+  $('hudMain').style.setProperty('--int', '1');
+  $('hudLanes').hidden = true;
+  $('hudStreetInstr').textContent = 'Has llegado';
+  $('hudStreetName').textContent = state.to ? state.to.label : '';
+  hudSt.until = Infinity;
+  updateHudSide();
   speak('Has llegado a tu destino', true);
   toast('Has llegado a tu destino');
   setTimeout(() => { if (state.nav === nav) stopNav(); }, 8000);
@@ -826,17 +903,19 @@ let simTimer = null;
 function startSim() {
   stopSim();
   const mult = Number(params.get('simx')) || 1;
+  // ?simkmh=70 simula ir a esa velocidad (para probar el aviso de exceso).
+  const shown = Number(params.get('simkmh')) / 3.6 || null;
   let last = Date.now();
   simTimer = setInterval(() => {
     const nav = state.nav, route = state.route;
     if (!nav || !route) return stopSim();
     const now = Date.now();
-    const v = SIM_SPEED[route.mode] * mult;
-    nav.simS = Math.min(route.distance, nav.simS + v * ((now - last) / 1000));
+    const base = shown || SIM_SPEED[route.mode];
+    nav.simS = Math.min(route.distance, nav.simS + base * mult * ((now - last) / 1000));
     last = now;
     const { p, idx } = pointAtDistance(route, nav.simS);
     const heading = bearing(route.coords[idx], route.coords[Math.min(idx + 1, route.coords.length - 1)]);
-    onFix({ p, acc: 5, speed: SIM_SPEED[route.mode], heading, ts: now });
+    onFix({ p, acc: 5, speed: base, heading, ts: now });
   }, 1000);
 }
 function stopSim() {
@@ -846,22 +925,65 @@ function stopSim() {
 
 /* ---------------- Modo espejo ---------------- */
 
+// Qué se ve junto a la flecha: 'street' (nombre de la calle, unos segundos),
+// 'dist' (cuenta atrás a menos de 300 m), 'warn' (aviso) o 'none' (solo la flecha, centrada).
+const hudSt = { until: 0, timer: 0, arrowKey: null };
+
+function showHudStreet(g) {
+  const instr = maneuverText(g);
+  $('hudStreetInstr').textContent = g.name ? instr : '';
+  $('hudStreetName').textContent = g.name || instr;
+  hudSt.until = Date.now() + STREET_MS;
+  clearTimeout(hudSt.timer);
+  hudSt.timer = setTimeout(updateHudSide, STREET_MS + 50);
+  updateHudSide();
+}
+
+function updateHudSide() {
+  const nav = state.nav;
+  let side = 'none';
+  if (Date.now() < hudSt.until) side = 'street';
+  else if (nav && nav.hudNear) side = 'dist';
+  else if (alerts.current) side = 'warn';
+  const main = $('hudMain');
+  if (main.dataset.side !== side) main.dataset.side = side;
+  // Si el aviso no cabe porque se está enseñando otra cosa, queda como icono pequeño abajo.
+  $('hudWarnMini').hidden = !(alerts.current && side !== 'warn');
+}
+
+// Cambia la flecha con un fundido, solo cuando cambia de verdad.
+function setHudArrow(g, key) {
+  if (hudSt.arrowKey === key) return;
+  hudSt.arrowKey = key;
+  const el = $('hudArrow');
+  el.innerHTML = arrowSvg(g);
+  el.classList.remove('swap');
+  void el.offsetWidth;
+  el.classList.add('swap');
+}
+
+const STRETCH = [1, 1.25, 1.5];
 function applyFlip() {
   const inner = $('hudInner');
-  inner.classList.toggle('flip-v', settings.flip && settings.axis === 'v');
-  inner.classList.toggle('flip-h', settings.flip && settings.axis === 'h');
+  const k = settings.stretch || 1;
+  inner.style.setProperty('--k', k);
+  inner.style.setProperty('--sx', settings.flip && settings.axis === 'h' ? -1 : 1);
+  inner.style.setProperty('--sy', (settings.flip && settings.axis === 'v' ? -1 : 1) * k);
   $('hudFlip').setAttribute('aria-pressed', String(settings.flip));
   $('hudFlipLabel').textContent = settings.flip ? 'Ver normal' : 'Volver a espejo';
   $('hudAxisLabel').textContent = settings.axis === 'v' ? 'Eje ↕' : 'Eje ↔';
+  $('hudStretchLabel').textContent = 'Estirar ×' + String(k).replace('.', ',');
 }
 
 async function enterHud() {
   applyFlip();
+  hudSt.arrowKey = null;
   $('hud').hidden = false;
   try {
     if (document.documentElement.requestFullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen();
     if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
   } catch { /* iOS no permite bloquear la orientación: se adapta solo */ }
+  if (state.nav && !state.nav.arrived) renderGuidance();
   renderHudAlert();
 }
 function exitHud() {
@@ -877,6 +999,11 @@ $('btnMirror').addEventListener('click', enterHud);
 $('hudExit').addEventListener('click', exitHud);
 $('hudFlip').addEventListener('click', () => { settings.flip = !settings.flip; save(); applyFlip(); });
 $('hudAxis').addEventListener('click', () => { settings.axis = settings.axis === 'v' ? 'h' : 'v'; save(); applyFlip(); });
+$('hudStretch').addEventListener('click', () => {
+  settings.stretch = STRETCH[(STRETCH.indexOf(settings.stretch || 1) + 1) % STRETCH.length];
+  save();
+  applyFlip();
+});
 
 /* ---------------- Villavesas ---------------- */
 

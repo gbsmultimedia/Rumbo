@@ -115,3 +115,40 @@ export function fmtMin(sec) {
 export function fmtClock(date) {
   return date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 }
+
+// Pasa los límites de velocidad de la ruta de BRouter a cada punto de nuestra ruta.
+// Donde las dos rutas no coinciden (a más de 20 m), el límite queda sin saber.
+export function matchLimits(route, br) {
+  const out = new Array(route.coords.length).fill(null);
+  const bc = br.coords;
+  if (bc.length < 2) return out;
+  const k = Math.cos((route.coords[0][0] * Math.PI) / 180);
+  const xy = (p) => [p[1] * 111320 * k, p[0] * 110540];
+  const B = bc.map(xy);
+  const segDist = (P, j) => {
+    const [ax, ay] = B[j], [bx, by] = B[j + 1];
+    const dx = bx - ax, dy = by - ay;
+    const L = dx * dx + dy * dy || 1e-9;
+    const t = Math.max(0, Math.min(1, ((P[0] - ax) * dx + (P[1] - ay) * dy) / L));
+    return Math.hypot(P[0] - ax - t * dx, P[1] - ay - t * dy);
+  };
+  let j0 = 0;
+  for (let i = 0; i < route.coords.length; i++) {
+    const P = xy(route.coords[i]);
+    let best = -1, bestD = 20;
+    const lo = Math.max(0, j0 - 5), hi = Math.min(B.length - 2, j0 + 400);
+    for (let j = lo; j <= hi; j++) {
+      const d = segDist(P, j);
+      if (d < bestD) { bestD = d; best = j; }
+    }
+    // Si se ha perdido (las rutas se separaron y volvieron a juntarse), busca en todo.
+    if (best < 0 && i % 15 === 0) {
+      for (let j = 0; j < B.length - 1; j++) {
+        const d = segDist(P, j);
+        if (d < bestD) { bestD = d; best = j; }
+      }
+    }
+    if (best >= 0) { out[i] = br.lim[best + 1]; j0 = best; }
+  }
+  return out;
+}

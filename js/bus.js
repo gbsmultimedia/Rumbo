@@ -281,7 +281,7 @@ export function initBusScreen(ctx) {
       const li = el('li');
       const rail = el('div', 'tl-rail');
       const dot = el('span', 'd');
-      dot.style.background = j === 0 ? '#EDEBE4' : j === ahead.length - 1 ? '#FF3B1F' : group.route.color;
+      dot.style.background = j === 0 ? 'var(--bone)' : j === ahead.length - 1 ? '#FF3B1F' : group.route.color;
       rail.append(dot);
       if (j < ahead.length - 1) rail.append(el('span', 'ln'));
       const body = el('div', 'tl-body');

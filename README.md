@@ -58,6 +58,21 @@ En la pantalla principal, el botón «Villavesas cerca de ti» muestra las parad
 
 Los horarios salen de los datos abiertos (GTFS) del Transporte Urbano Comarcal, publicados en Mobility Database. `scripts/build_villavesas.py` los convierte en `data/villavesas.json`, y una tarea de GitHub Actions (`.github/workflows/villavesas.yml`) lo repite cada día y guarda el archivo si ha cambiado. Para lanzarla a mano: pestaña Actions → «Actualizar horarios de villavesas» → Run workflow.
 
+## Indicaciones y modo espejo
+
+- La voz dice el nombre de la calle una sola vez, en el primer aviso. Después solo dice la maniobra («Ahora, gira a la derecha»). En las rotondas solo avisa de la salida que hay que tomar.
+- Si OpenStreetMap tiene los carriles de un cruce, una rotonda o una salida, aparece una flecha por carril y se resaltan las que te sirven. La voz lo dice una vez («colócate en el carril derecho»).
+- Límite de velocidad: una señal junto a tu velocidad. Si lo superas en 3 km/h o más, tu velocidad se enmarca en rojo y parpadea suavemente hasta que bajes.
+- Modo espejo:
+  - Lejos de la siguiente maniobra, la flecha recta queda tenue y centrada. Al acercarte gana intensidad y cambia a la flecha de la maniobra, con los carriles.
+  - Cuando la voz anuncia la maniobra, el nombre de la calle aparece en grande unos segundos. A menos de 300 m aparece la cuenta atrás en grande.
+  - Los cambios se hacen con transiciones suaves.
+- Botones del modo espejo:
+  - «Ver normal / Volver a espejo» invierte la imagen para que se lea bien reflejada en el cristal.
+  - «Eje» cambia hacia dónde se invierte (según cómo pongas el móvil).
+  - «Estirar» (×1, ×1,25 o ×1,5) alarga la imagen hacia el cristal para compensar la inclinación del parabrisas.
+- En ajustes, «Modo claro» pone la app en blanco con letra negra. El modo espejo sigue siempre en negro.
+
 ## Uso del modo espejo
 
 - Usa un soporte antideslizante para el salpicadero. El texto debe quedar hacia el cristal.
@@ -82,7 +97,7 @@ Son servicios públicos pensados para un uso personal y moderado. Si la app se v
 ## Limitaciones conocidas
 
 - Es una app web: si apagas la pantalla o cambias de app, el GPS se pausa. Mientras navegas, la app pide mantener la pantalla encendida.
-- No hay datos de límites de velocidad ni carriles.
+- Los carriles y los límites de velocidad salen de OpenStreetMap y solo aparecen donde están mapeados. En Madrid hay muchos carriles; en Pamplona, todavía muy pocos. Los límites se ven en un tercio largo del recorrido, más o menos. Cualquiera puede añadirlos en openstreetmap.org (etiquetas `turn:lanes` y `maxspeed`).
 - La hora de llegada en coche no tiene en cuenta el tráfico.
 - La previsión del tiempo es por zonas de unos kilómetros. El aviso de hielo es preventivo: la carretera puede estar más fría que el aire en puentes y zonas de sombra.
 

@@ -1,8 +1,8 @@
 // Guarda la app para que abra rápido y sin conexión. Los mapas, rutas y el tiempo siempre van por red.
-const CACHE = 'rumbo-v6';
+const CACHE = 'rumbo-v7';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
-  'js/app.js', 'js/api.js', 'js/geo.js', 'js/guide.js', 'js/alerts.js', 'js/bus.js', 'data/villavesas.json',
+  'js/app.js', 'js/api.js', 'js/geo.js', 'js/guide.js', 'js/alerts.js', 'js/bus.js', 'js/transit.js', 'data/villavesas.json',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];

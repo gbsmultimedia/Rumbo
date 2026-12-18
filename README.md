@@ -56,6 +56,15 @@ En la pantalla principal, el botón «Villavesas cerca de ti» muestra las parad
 - «Ir andando →» calcula la ruta a pie hasta la parada.
 - Son **horarios programados**, no la posición real de los autobuses. Cada parada tiene un enlace «Web oficial ↗» con los tiempos de espera reales.
 
+### De A a B en villavesa
+
+En «Cómo vas», el modo **Villavesa** busca cómo ir de A a B en autobús urbano, saliendo ahora. Combina tramos a pie (hasta 900 m al principio y al final, y hasta 300 m en un transbordo) con hasta tres autobuses.
+
+- Enseña hasta 4 opciones (la más rápida, la de menos transbordos y las siguientes salidas). Para cada una: a qué hora salir, a qué hora llegas y cada etapa: dónde subir, cuánto esperas, cuántas paradas y dónde bajar.
+- Si andando tardas casi lo mismo, también lo dice.
+- «Iniciar ruta» te guía a pie hasta la parada y te dice qué autobús coger y a qué hora. Ya en el autobús, cuenta las paradas que quedan y avisa al salir de la penúltima («Próxima parada: …, bájate ahí») y al llegar. Si hay transbordo, te lleva andando a la siguiente parada.
+- La búsqueda se hace en el propio móvil (algoritmo RAPTOR, `js/transit.js`) con los mismos horarios programados. No hay datos en tiempo real.
+
 Los horarios salen de los datos abiertos (GTFS) del Transporte Urbano Comarcal, publicados en Mobility Database. `scripts/build_villavesas.py` los convierte en `data/villavesas.json`, y una tarea de GitHub Actions (`.github/workflows/villavesas.yml`) lo repite cada día y guarda el archivo si ha cambiado. Para lanzarla a mano: pestaña Actions → «Actualizar horarios de villavesas» → Run workflow.
 
 ## Indicaciones y modo espejo
@@ -112,6 +121,7 @@ js/alerts.js          Análisis del tiempo y del tráfico, y gestor de avisos
 js/guide.js           Textos e iconos de las maniobras
 js/geo.js             Cálculos geográficos y formatos
 js/bus.js             Villavesas: paradas cercanas, salidas y recorridos
+js/transit.js         Villavesas: planificador de A a B con transbordos
 data/villavesas.json  Horarios de villavesas (se regenera cada día)
 scripts/build_villavesas.py   Convierte el GTFS en data/villavesas.json
 sw.js, manifest.webmanifest, icons/   Instalación como app

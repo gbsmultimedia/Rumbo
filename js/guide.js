@@ -60,12 +60,16 @@ const PATHS = {
   'sharp left': 'M17 3v8L7 21M14 21H7v-7',
   uturn: 'M7 21V10a5 5 0 0 1 10 0v8M13 14l4 4 4-4',
   roundabout: 'M15 10a4 4 0 1 1-8 0a4 4 0 1 1 8 0M11 21v-7M13.8 7.2L19 2M19 7V2h-5',
+  bus: 'M6 3h12a2 2 0 0 1 2 2v12H4V5a2 2 0 0 1 2-2zM4 11h16M7 17v3M17 17v3M8 14h.01M16 14h.01',
+  busOff: 'M4 3h10a2 2 0 0 1 2 2v12H2V5a2 2 0 0 1 2-2zM2 11h14M5 17v3M13 17v3M19 8l3 3-3 3M22 11h-6',
   arrive: 'M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21zM12 12.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'
 };
 
 export function maneuverPath(step) {
   if (!step) return PATHS.straight;
   if (step.type === 'arrive') return PATHS.arrive;
+  if (step.type === 'board') return PATHS.bus;
+  if (step.type === 'alight') return PATHS.busOff;
   if (step.type && step.type.includes('roundabout') || step.type === 'rotary') return PATHS.roundabout;
   if (step.type === 'fork' || step.type === 'off ramp') return PATHS[sideOf(step.mod) === 'left' ? 'slight left' : 'slight right'];
   return PATHS[step.mod] || PATHS.straight;

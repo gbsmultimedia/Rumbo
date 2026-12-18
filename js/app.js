@@ -2,7 +2,8 @@
 import { haversine, bearing, snapToRoute, pointAtDistance, fmtDist, fmtDistText, fmtMin, fmtClock, spokenDist, matchLimits } from './geo.js';
 import { searchPlaces, reverseGeocode, getRoute, getWeather, getIncidents, getSpeedLimits } from './api.js';
 import { isSilent, maneuverText, arrowSvg, laneInfo, lanesHtml } from './guide.js';
-import { initBusScreen } from './bus.js';
+import { initBusScreen, loadBusData, fmtClockMin } from './bus.js';
+import { planTrip, buildTransitRoute, busManeuver, busSpeech, busInfo } from './transit.js';
 import { AlertCenter, analyzeWeather, analyzeIncidents, samplePoints, routeBBox, kickText, hudText, COLORS, ICONS } from './alerts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -82,7 +83,7 @@ function setScreen(name) {
 
 /* ---------------- Mapa ---------------- */
 
-let map, routeGlow, routeLine, meMarker, destMarker, alertLayer;
+let map, routeGlow, routeLine, meMarker, destMarker, alertLayer, transitLayer;
 let follow = true;
 
 function ensureMap() {
@@ -99,6 +100,7 @@ function ensureMap() {
   routeGlow = L.polyline([], { color: '#FF3B1F', weight: 16, opacity: 0.25, lineCap: 'round', lineJoin: 'round' }).addTo(map);
   routeLine = L.polyline([], { color: '#FF3B1F', weight: 6, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(map);
   alertLayer = L.layerGroup().addTo(map);
+  transitLayer = L.layerGroup().addTo(map);
   meMarker = L.marker([0, 0], {
     icon: L.divIcon({ className: '', html: '<div class="me-marker"><svg viewBox="0 0 24 24"><path d="M12 2l8 20-8-5-8 5z"/></svg></div>', iconSize: [30, 30], iconAnchor: [15, 15] }),
     interactive: false, keyboard: false
@@ -122,8 +124,24 @@ function moveMapTo(slotId) {
 
 function drawRoute(route) {
   ensureMap();
-  routeGlow.setLatLngs(route.coords);
-  routeLine.setLatLngs(route.coords);
+  // En villavesa: tramos a pie punteados y cada autobús con el color de su línea.
+  transitLayer.clearLayers();
+  routeGlow.setLatLngs(route.segs ? [] : route.coords);
+  routeLine.setLatLngs(route.segs ? [] : route.coords);
+  if (route.segs) {
+    const ink = getComputedStyle(document.documentElement).getPropertyValue('--bone').trim() || '#EDEBE4';
+    for (const sg of route.segs) {
+      if (sg.type === 'walk') L.polyline(sg.coords, { color: ink, weight: 4, opacity: 0.9, dashArray: '1 9', lineCap: 'round' }).addTo(transitLayer);
+      else {
+        L.polyline(sg.coords, { color: sg.color, weight: 16, opacity: 0.25, lineCap: 'round', lineJoin: 'round' }).addTo(transitLayer);
+        L.polyline(sg.coords, { color: sg.color, weight: 6, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(transitLayer);
+      }
+    }
+    for (const l of route.journey.legs) {
+      if (l.type !== 'bus') continue;
+      for (const pt of [l.board, l.alight]) L.circleMarker(pt.p, { radius: 6, color: '#0A0A0A', weight: 2, fillColor: l.route.color, fillOpacity: 1 }).addTo(transitLayer);
+    }
+  }
   destMarker.setLatLng(route.coords[route.coords.length - 1]).addTo(map);
   // Si el mapa estaba en plena animación, Leaflet puede dejar la línea sin pintar: la repintamos.
   map.once('moveend', () => { routeGlow.redraw(); routeLine.redraw(); });
@@ -330,6 +348,43 @@ function planMsg(text, err = false) {
   m.classList.toggle('err', err);
 }
 
+/* ---------------- Villavesa de A a B ---------------- */
+
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
+const BUS_WHY = {
+  origen: 'No hay paradas de villavesa a menos de 900 m del origen. La villavesa solo cubre la Comarca de Pamplona.',
+  destino: 'No hay paradas de villavesa a menos de 900 m del destino. La villavesa solo cubre la Comarca de Pamplona.',
+  sin: 'No hay villavesas que te lleven en las próximas 3 horas. Prueba a pie o en bici.'
+};
+
+async function planBus(a, b) {
+  let data;
+  try { data = await loadBusData(); } catch { throw Object.assign(new Error('Sin horarios'), { userMsg: 'No se pudieron cargar los horarios de las villavesas. Revisa la conexión.' }); }
+  const plan = planTrip(data, a, b, new Date());
+  if (!plan.options.length) throw Object.assign(new Error('Sin villavesa'), { userMsg: BUS_WHY[plan.reason] || BUS_WHY.sin });
+  state.transit = { data, plan, sel: 0, at: Date.now() };
+  return buildTransitRoute(data, plan.options[0]);
+}
+
+async function selectTransit(i) {
+  const tr = state.transit;
+  if (!tr || tr.sel === i || state.nav) return;
+  tr.sel = i;
+  const seq = ++state.routeSeq;
+  renderRouteCard();
+  const route = await buildTransitRoute(tr.data, tr.plan.options[i]);
+  if (seq !== state.routeSeq || state.nav) return;
+  route.mode = 'bus';
+  applyRoute(route, false);
+}
+
+// En el plan, si ya se ha pasado la hora de salir de la opción elegida, se vuelve a buscar.
+setInterval(() => {
+  const tr = state.transit;
+  if (!tr || state.nav || settings.mode !== 'bus' || $('app').dataset.screen !== 'plan' || !state.route || state.route.mode !== 'bus') return;
+  if (nowMin() > tr.plan.options[tr.sel].dep + 0.5) computeRoute({ keepCard: true });
+}, 30000);
+
 async function computeRoute({ silent = false } = {}) {
   if (!state.to) return;
   const seq = ++state.routeSeq;
@@ -342,18 +397,36 @@ async function computeRoute({ silent = false } = {}) {
     const a = await resolvePoint(state.from);
     const b = await resolvePoint(state.to);
     const mode = settings.mode;
-    const route = await getRoute(mode, settings.bike, a, b);
+    if (mode !== 'bus') state.transit = null;
+    const route = mode === 'bus' ? await planBus(a, b) : await getRoute(mode, settings.bike, a, b);
     if (seq !== state.routeSeq) return null;
     route.mode = mode;
-    route.guide = route.steps.filter((s) => !isSilent(s));
-    route.limits = null;
-    state.route = route;
+    applyRoute(route, silent);
     // Límites de velocidad (de OpenStreetMap, vía BRouter), en segundo plano.
     if (mode === 'coche') {
       getSpeedLimits(a, b)
         .then((br) => { if (state.route === route) route.limits = matchLimits(route, br); })
         .catch((e) => console.warn('Sin límites de velocidad', e));
     }
+    return route;
+  } catch (e) {
+    if (seq !== state.routeSeq) return null;
+    console.error(e);
+    if (!silent) {
+      $('routeCard').hidden = true;
+      if (e.message === 'Sin ubicación') state.pendingMe = true;
+      planMsg(e.userMsg || (e.message === 'Sin ubicación' ? 'No tengo tu ubicación. Activa el GPS o escribe el origen.' : 'No se pudo calcular la ruta. Revisa la conexión o prueba otro destino.'), true);
+    }
+    return null;
+  }
+}
+
+// Pone una ruta ya calculada como la actual: tarjeta, mapa, tiempo y tráfico.
+function applyRoute(route, silent) {
+  {
+    route.guide = route.steps.filter((s) => !isSilent(s));
+    route.limits = null;
+    state.route = route;
     alerts.set('wx', []);
     alerts.set('traffic', []);
     if (!silent) {
@@ -370,23 +443,104 @@ async function computeRoute({ silent = false } = {}) {
     }
     refreshWeather(0);
     refreshTraffic();
-    return route;
-  } catch (e) {
-    if (seq !== state.routeSeq) return null;
-    console.error(e);
-    if (!silent) {
-      $('routeCard').hidden = true;
-      if (e.message === 'Sin ubicación') state.pendingMe = true;
-      planMsg(e.message === 'Sin ubicación' ? 'No tengo tu ubicación. Activa el GPS o escribe el origen.' : 'No se pudo calcular la ruta. Revisa la conexión o prueba otro destino.', true);
-    }
-    return null;
   }
+}
+
+function lineChip(route) {
+  const c = document.createElement('span');
+  c.className = 'line-chip';
+  c.textContent = route.short;
+  c.style.background = route.color;
+  c.style.color = route.text;
+  return c;
+}
+
+// Tarjeta de la ruta en villavesa: salida, llegada, opciones y etapas.
+function renderBusCard(r) {
+  const tr = state.transit;
+  const opt = tr.plan.options[tr.sel];
+  const t = fmtMin((opt.arr - opt.dep) * 60);
+  $('rcMin').textContent = t.n;
+  $('rcMinU').textContent = t.u;
+  const leave = opt.dep - nowMin();
+  $('rcMeta').innerHTML = '';
+  $('rcMeta').append(leave < 1 ? 'sal ya' : `sal a las ${fmtClockMin(opt.dep)}`, document.createElement('br'), 'llegada ' + fmtClockMin(opt.arr));
+  $('rcTag').textContent = opt.buses === 1 ? 'Directo' : `${opt.buses - 1} transbordo${opt.buses > 2 ? 's' : ''}`;
+  const bar = $('rcBar');
+  bar.innerHTML = '';
+  let tt = opt.dep;
+  for (const l of opt.legs) {
+    const i = document.createElement('i');
+    if (l.type === 'walk') { i.style.flex = Math.max(l.min, 0.5); i.style.background = 'var(--smoke)'; tt = l.arr; }
+    else {
+      if (l.board.t - tt > 0.5) { const w = document.createElement('i'); w.style.flex = l.board.t - tt; w.style.background = 'var(--line)'; bar.appendChild(w); }
+      i.style.flex = l.alight.t - l.board.t; i.style.background = l.route.color; tt = l.alight.t;
+    }
+    bar.appendChild(i);
+  }
+  let note = `${Math.round(opt.walk / 10) * 10} m a pie · horarios programados`;
+  if (tr.plan.walkOnly <= opt.arr - nowMin() + 2) note += ` · andando tardas ${Math.round(tr.plan.walkOnly)} min`;
+  $('rcNote').textContent = note;
+  // Opciones
+  const box = $('rcOptions');
+  box.innerHTML = '';
+  box.hidden = tr.plan.options.length < 2;
+  tr.plan.options.forEach((o, i) => {
+    const b = document.createElement('button');
+    b.className = 'opt';
+    b.setAttribute('aria-pressed', String(i === tr.sel));
+    const tm = document.createElement('span'); tm.className = 'o-time'; tm.textContent = `${fmtClockMin(o.dep)} → ${fmtClockMin(o.arr)}`;
+    const ls = document.createElement('span'); ls.className = 'o-lines';
+    o.legs.forEach((l, j) => {
+      if (l.type === 'bus') ls.appendChild(lineChip(l.route));
+      else if (j === 0 && l.min >= 1) { const w = document.createElement('span'); w.className = 'o-walk'; w.textContent = `${Math.round(l.min)}′ a pie`; ls.appendChild(w); }
+    });
+    const du = document.createElement('span'); du.className = 'o-dur'; du.textContent = Math.round(o.arr - o.dep) + '′';
+    b.append(tm, ls, du);
+    b.addEventListener('click', () => selectTransit(i));
+    box.appendChild(b);
+  });
+  // Etapas
+  const ul = $('rcLegs');
+  ul.innerHTML = '';
+  ul.hidden = false;
+  const item = (color, kick, title, sub) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<div class="tl-rail"><span class="d"></span><span class="ln"></span></div>`;
+    li.querySelector('.d').style.background = color;
+    const body = document.createElement('div'); body.className = 'tl-body';
+    const k = document.createElement('div'); k.className = 'tl-kick'; k.textContent = kick;
+    const ti = document.createElement('div'); ti.className = 'tl-title';
+    if (typeof title === 'string') ti.textContent = title; else ti.append(...title);
+    const sb = document.createElement('div'); sb.className = 'tl-sub'; sb.textContent = sub || '';
+    body.append(k, ti, sb);
+    li.appendChild(body);
+    ul.appendChild(li);
+  };
+  opt.legs.forEach((l, j) => {
+    if (l.type === 'walk') {
+      if (l.min < 0.5) return;
+      const m = Math.max(1, Math.round(l.min));
+      const last = j === opt.legs.length - 1;
+      item('var(--smoke)', fmtClockMin(l.dep), last ? `Camina ${m} min hasta el destino` : `Camina ${m} min hasta la parada ${l.to.stop.id}`, last ? '' : l.to.name);
+    } else {
+      const wait = l.board.t - (j ? (opt.legs[j - 1].arr ?? opt.legs[j - 1].alight.t) : opt.dep);
+      item(l.route.color, fmtClockMin(l.board.t) + (wait >= 1 ? ` · esperas ${Math.round(wait)} min` : ''),
+        [lineChip(l.route), document.createTextNode('→ ' + l.headsign)],
+        `Sube en ${l.board.name} (parada ${l.board.stop.id}) · ${l.stops} parada${l.stops > 1 ? 's' : ''} · bájate en ${l.alight.name} a las ${fmtClockMin(l.alight.t)}`);
+    }
+  });
+  item('var(--signal)', fmtClockMin(opt.arr), 'Llegada', state.to ? state.to.label : '');
 }
 
 function renderRouteCard() {
   const r = state.route;
   const mode = r.mode;
   $('routeCard').hidden = false;
+  $('btnStartMirror').hidden = mode === 'bus';
+  if (mode === 'bus' && state.transit) { renderBusCard(r); return; }
+  $('rcOptions').hidden = true;
+  $('rcLegs').hidden = true;
   const t = fmtMin(r.duration);
   $('rcMin').textContent = t.n;
   $('rcMinU').textContent = t.u;
@@ -648,7 +802,7 @@ $('ttKey').addEventListener('change', () => {
 
 const HUD_NEAR = 300;     // metros: por debajo, el modo espejo enseña la distancia
 const STREET_MS = 6000;   // lo que dura el nombre de la calle en grande en el modo espejo
-const ZOOM = { coche: 17, bici: 17, pie: 18 };
+const ZOOM = { coche: 17, bici: 17, pie: 18, bus: 17 };
 const STRAIGHT = { type: 'continue', mod: 'straight' };
 // Distancias a las que habla la voz. Solo la primera dice la calle (y el carril);
 // la última es «Ahora…». En coche depende de la velocidad.
@@ -658,7 +812,8 @@ function voiceLevels(mode, speed) {
   return [60, 15];
 }
 // Separación mínima entre dos frases sobre la misma maniobra.
-const VOICE_GAP = { coche: 150, bici: 40, pie: 15 };
+const VOICE_GAP = { coche: 150, bici: 40, pie: 15, bus: 15 };
+const isBus = (g) => g.type === 'board' || g.type === 'alight';
 let wakeLock = null;
 let timers = [];
 
@@ -673,6 +828,7 @@ const isRoundabout = (g) => ['roundabout', 'rotary', 'roundabout turn'].includes
 
 // Frase de una maniobra. La calle y el carril solo cuando `first` (la primera vez).
 function phrase(g, first) {
+  if (isBus(g)) return busSpeech(g, false, first);
   let t = maneuverText(g);
   if (first && g.name && g.type !== 'arrive' && g.type !== 'use lane') t += (isRoundabout(g) ? ', hacia ' : ' por ') + g.name;
   const li = first && g.type !== 'use lane' ? laneInfo(g.lanes) : null;
@@ -699,12 +855,15 @@ function startNav({ mirror = false } = {}) {
   const g = nextGuide(0);
   if (g) {
     const d0 = route.cum[g.idx];
-    speak(g.type === 'arrive' ? `Ruta iniciada. Destino a ${spokenDist(d0)}` : `Ruta iniciada. En ${spokenDist(d0)}, ${phrase(g, true).toLowerCase()}`, true);
+    speak(g.type === 'arrive' ? `Ruta iniciada. Destino a ${spokenDist(d0)}`
+      : isBus(g) ? 'Ruta iniciada. ' + busSpeech(g, d0 < 20, true)
+      : `Ruta iniciada. En ${spokenDist(d0)}, ${phrase(g, true).toLowerCase()}`, true);
     // No repetimos los avisos de voz que ya cubre esta primera frase.
-    const covered = voiceLevels(route.mode, 0).filter((lv) => lv >= d0 * 0.6);
+    const covered = (g.levels || voiceLevels(route.mode, 0)).filter((lv) => lv >= d0 * 0.6);
     state.nav.vs[route.guide.indexOf(g)] = { last: covered.length ? Math.min(...covered) : Infinity, lastD: d0, named: true };
-    if (g.type !== 'arrive') showHudStreet(g);
+    if (g.type !== 'arrive' && !isBus(g)) showHudStreet(g);
   }
+  $('btnMirror').hidden = route.mode === 'bus';
   timers.push(setInterval(() => refreshWeather(state.nav ? state.nav.s : 0), 10 * 60 * 1000));
   timers.push(setInterval(refreshTraffic, 3 * 60 * 1000));
   if (sim) startSim();
@@ -732,7 +891,13 @@ function stopNav() {
 
 function nextGuide(s) {
   const r = state.route;
-  return r.guide.find((g) => r.cum[g.idx] > s + 3) || r.guide[r.guide.length - 1];
+  let i = r.guide.findIndex((g) => r.cum[g.idx] > s + 3);
+  if (i < 0) i = r.guide.length - 1;
+  // En villavesa, mientras esperas en la parada sigue el aviso de subir (hasta que sale el autobús).
+  const prev = r.guide[i - 1];
+  const leg = prev && (prev.type === 'board' ? prev.leg : prev.type === 'alight' ? prev.next : null);
+  if (leg && nowMin() < leg.board.t + 0.5 && s < r.cum[prev.idx] + 60) return prev;
+  return r.guide[i];
 }
 
 function onFix(fix) {
@@ -745,7 +910,7 @@ function onFix(fix) {
     nav.off = 0;
     nav.idx = sn.idx;
     nav.s = Math.max(sn.s, nav.s - 30);
-  } else if (++nav.off >= 3 && Date.now() - nav.lastReroute > 15000) {
+  } else if (route.mode !== 'bus' && ++nav.off >= 3 && Date.now() - nav.lastReroute > 15000) {
     reroute(fix.p);
   }
   nav.speed = fix.speed || 0;
@@ -753,7 +918,7 @@ function onFix(fix) {
     ? fix.heading : bearing(route.coords[nav.idx], route.coords[Math.min(nav.idx + 1, route.coords.length - 1)]);
   setMe(fix.p, heading);
   if (follow) {
-    const z = route.mode === 'coche' && nav.speed > 17 ? 16 : ZOOM[route.mode];
+    const z = (route.mode === 'coche' && nav.speed > 17) || (route.mode === 'bus' && nav.speed > 5) ? 16 : ZOOM[route.mode];
     map.setView(fix.p, z, { animate: true, duration: 0.8 });
   }
   const remaining = Math.max(0, route.distance - nav.s);
@@ -787,15 +952,15 @@ function renderGuidance() {
   const nav = state.nav, route = state.route;
   const g = nextGuide(nav.s);
   const gi = route.guide.indexOf(g);
-  const dist = route.cum[g.idx] - nav.s;
+  const dist = Math.max(0, route.cum[g.idx] - nav.s);
   const d = fmtDist(dist);
-  const levels = voiceLevels(route.mode, nav.speed);
+  const levels = g.levels || voiceLevels(route.mode, nav.speed);
   const lanes = laneInfo(g.lanes);
   $('manIcon').innerHTML = arrowSvg(g);
   $('manDist').textContent = d.n;
   $('manDistU').textContent = d.u;
-  $('manText').textContent = maneuverText(g);
-  $('manStreet').textContent = g.name || '';
+  $('manText').textContent = isBus(g) ? busManeuver(g) : maneuverText(g);
+  $('manStreet').textContent = isBus(g) ? busInfo(g, nav.s, nowMin()) : g.name || '';
   // Carriles: desde que toca prepararse para la maniobra.
   const showLanes = !!lanes && dist <= Math.max(levels[0], 800);
   $('manLanes').hidden = !showLanes;
@@ -812,8 +977,9 @@ function renderGuidance() {
   } else chip.hidden = true;
   // Llegada y velocidad
   const remaining = Math.max(0, route.distance - nav.s);
-  const remSec = remaining * secPerM();
-  const eta = fmtClock(new Date(Date.now() + remSec * 1000));
+  // En villavesa manda el horario: la llegada es la del último autobús más lo que queda a pie.
+  const remSec = route.journey ? Math.max(0, route.journey.arr - nowMin()) * 60 : remaining * secPerM();
+  const eta = route.journey ? fmtClockMin(route.journey.arr) : fmtClock(new Date(Date.now() + remSec * 1000));
   const m = fmtMin(remSec);
   $('eta').textContent = eta;
   $('remain').innerHTML = '';
@@ -852,6 +1018,7 @@ function renderGuidance() {
   const first = !vs.named;
   vs.last = lv; vs.lastD = dist; vs.named = true;
   if (g.type === 'arrive') speak(now ? 'Estás llegando a tu destino' : `En ${spokenDist(dist)}, llegarás a tu destino`);
+  else if (isBus(g)) speak(busSpeech(g, now, first));
   else {
     speak(now ? 'Ahora, ' + phrase(g, first).toLowerCase() : `En ${spokenDist(dist)}, ${phrase(g, first).toLowerCase()}`);
     if (first) showHudStreet(g);
@@ -920,7 +1087,7 @@ function startSim() {
     const nav = state.nav, route = state.route;
     if (!nav || !route) return stopSim();
     const now = Date.now();
-    const base = shown || SIM_SPEED[route.mode];
+    const base = shown || (route.speedAt ? route.speedAt(nav.simS) : SIM_SPEED[route.mode]);
     nav.simS = Math.min(route.distance, nav.simS + base * mult * ((now - last) / 1000));
     last = now;
     const { p, idx } = pointAtDistance(route, nav.simS);
@@ -1025,10 +1192,10 @@ initBusScreen({
   getGps: () => state.gps,
   hideRoute: () => {
     ensureMap();
-    [routeGlow, routeLine, destMarker, alertLayer].forEach((l) => map.removeLayer(l));
+    [routeGlow, routeLine, destMarker, alertLayer, transitLayer].forEach((l) => map.removeLayer(l));
   },
   showRoute: () => {
-    [routeGlow, routeLine, alertLayer].forEach((l) => l.addTo(map));
+    [routeGlow, routeLine, alertLayer, transitLayer].forEach((l) => l.addTo(map));
     if (state.route) {
       destMarker.addTo(map);
       moveMapTo('slotPlan');
@@ -1037,7 +1204,7 @@ initBusScreen({
   },
   // "Ir andando" a una parada: ruta a pie desde donde estás.
   walkTo: (stop) => {
-    [routeGlow, routeLine, alertLayer].forEach((l) => l.addTo(map));
+    [routeGlow, routeLine, alertLayer, transitLayer].forEach((l) => l.addTo(map));
     setScreen('plan');
     settings.mode = 'pie';
     save();

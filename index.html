@@ -69,6 +69,11 @@
         <button class="pill" data-bike="carril" aria-pressed="true">Carril bici y calles tranquilas</button>
         <button class="pill" data-bike="rapida" aria-pressed="false">Más directa</button>
       </div>
+      <button id="btnBus" class="bus-entry">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a2 2 0 0 1 2 2v12H4V5a2 2 0 0 1 2-2zM4 11h16M7 17v3M17 17v3M8 14h.01M16 14h.01M9 6h6"/></svg>
+        <span><b>Villavesas cerca de ti</b><small>Paradas, líneas y próximas salidas · Pamplona</small></span>
+        <span class="go" aria-hidden="true">→</span>
+      </button>
     </div>
 
     <div id="routeCard" class="tile route-card" hidden>
@@ -154,6 +159,21 @@
         </button>
       </div>
     </div>
+  </section>
+
+  <!-- ============ VILLAVESAS ============ -->
+  <section id="bus" class="screen dotgrid" aria-label="Villavesas cerca de ti">
+    <header class="topbar">
+      <button id="btnBusBack" class="icon-btn sq" aria-label="Volver">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <span id="busInfo" class="label bus-info"></span>
+    </header>
+    <h2 class="hl small">Villavesas<br><span class="thin">cerca de ti</span></h2>
+    <div id="slotBus" class="map-slot"></div>
+    <div id="busList" class="bus-list"></div>
+    <div id="busTrip" class="bus-trip" hidden></div>
+    <p class="credits">Horarios: Transporte Urbano Comarcal de Pamplona (Mancomunidad de la Comarca de Pamplona). Son horarios programados; el retraso real puede variar.</p>
   </section>
 
   <!-- ============ AVISOS Y AJUSTES ============ -->

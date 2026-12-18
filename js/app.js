@@ -2,6 +2,7 @@
 import { haversine, bearing, snapToRoute, pointAtDistance, fmtDist, fmtDistText, fmtMin, fmtClock, spokenDist } from './geo.js';
 import { searchPlaces, reverseGeocode, getRoute, getWeather, getIncidents } from './api.js';
 import { isSilent, maneuverText, spokenManeuver, arrowSvg } from './guide.js';
+import { initBusScreen } from './bus.js';
 import { AlertCenter, analyzeWeather, analyzeIncidents, samplePoints, routeBBox, kickText, hudText, COLORS, ICONS } from './alerts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -876,6 +877,41 @@ $('btnMirror').addEventListener('click', enterHud);
 $('hudExit').addEventListener('click', exitHud);
 $('hudFlip').addEventListener('click', () => { settings.flip = !settings.flip; save(); applyFlip(); });
 $('hudAxis').addEventListener('click', () => { settings.axis = settings.axis === 'v' ? 'h' : 'v'; save(); applyFlip(); });
+
+/* ---------------- Villavesas ---------------- */
+
+initBusScreen({
+  getMap: () => { ensureMap(); return map; },
+  moveMapTo,
+  setMe,
+  setScreen,
+  getGps: () => state.gps,
+  hideRoute: () => {
+    ensureMap();
+    [routeGlow, routeLine, destMarker, alertLayer].forEach((l) => map.removeLayer(l));
+  },
+  showRoute: () => {
+    [routeGlow, routeLine, alertLayer].forEach((l) => l.addTo(map));
+    if (state.route) {
+      destMarker.addTo(map);
+      moveMapTo('slotPlan');
+      setTimeout(() => map.fitBounds(L.latLngBounds(state.route.coords), { padding: [24, 24] }), 80);
+    }
+  },
+  // "Ir andando" a una parada: ruta a pie desde donde estás.
+  walkTo: (stop) => {
+    [routeGlow, routeLine, alertLayer].forEach((l) => l.addTo(map));
+    setScreen('plan');
+    settings.mode = 'pie';
+    save();
+    renderModes();
+    state.from = { me: true, label: 'Mi ubicación' };
+    $('from').value = state.from.label;
+    state.to = { lat: stop.p[0], lon: stop.p[1], label: `Parada ${stop.id} · ${stop.name}` };
+    $('to').value = state.to.label;
+    computeRoute();
+  }
+});
 
 /* ---------------- Arranque ---------------- */
 

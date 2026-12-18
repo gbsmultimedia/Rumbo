@@ -1,0 +1,39 @@
+name: Actualizar horarios de villavesas
+
+on:
+  schedule:
+    - cron: '17 4 * * *'   # cada día a las 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Guardar copia anterior
+        run: cp data/villavesas.json /tmp/anterior.json || echo '{}' > /tmp/anterior.json
+      - name: Descargar GTFS y regenerar data/villavesas.json
+        run: python3 scripts/build_villavesas.py
+      - name: ¿Han cambiado los horarios?
+        id: cambio
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          a = json.load(open('/tmp/anterior.json')); b = json.load(open('data/villavesas.json'))
+          a.pop('generated', None); b.pop('generated', None)
+          print('si=' + ('true' if a != b else 'false'))
+          PY
+      - name: Guardar cambios
+        if: steps.cambio.outputs.si == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/villavesas.json
+          git commit -m "Horarios de villavesas actualizados"
+          git push

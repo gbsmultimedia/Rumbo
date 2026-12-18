@@ -48,6 +48,16 @@ Después abre `http://localhost:8000`. Marca «Simular trayecto» si no tienes G
 
 La clave se guarda solo en tu móvil. Sin ella, la app funciona igual pero no avisa de atascos ni accidentes.
 
+## Villavesas (autobuses urbanos de Pamplona)
+
+En la pantalla principal, el botón «Villavesas cerca de ti» muestra las paradas a menos de 600 m de donde estás, con las líneas que pasan, hacia dónde van y cuánto falta para las próximas salidas.
+
+- Toca una salida para ver por qué paradas pasa ese autobús y a qué hora llega a cada una.
+- «Ir andando →» calcula la ruta a pie hasta la parada.
+- Son **horarios programados**, no la posición real de los autobuses. Cada parada tiene un enlace «Web oficial ↗» con los tiempos de espera reales.
+
+Los horarios salen de los datos abiertos (GTFS) del Transporte Urbano Comarcal, publicados en Mobility Database. `scripts/build_villavesas.py` los convierte en `data/villavesas.json`, y una tarea de GitHub Actions (`.github/workflows/villavesas.yml`) lo repite cada día y guarda el archivo si ha cambiado. Para lanzarla a mano: pestaña Actions → «Actualizar horarios de villavesas» → Run workflow.
+
 ## Uso del modo espejo
 
 - Usa un soporte antideslizante para el salpicadero. El texto debe quedar hacia el cristal.
@@ -65,6 +75,7 @@ La clave se guarda solo en tu móvil. Sin ella, la app funciona igual pero no av
 | Búsqueda de direcciones | Photon (photon.komoot.io) |
 | Tiempo, lluvia y temperaturas | Open‑Meteo |
 | Tráfico (opcional) | TomTom Traffic Incidents |
+| Horarios de villavesas | GTFS del Transporte Urbano Comarcal (Mobility Database) |
 
 Son servicios públicos pensados para un uso personal y moderado. Si la app se va a usar mucho o a publicar para otras personas, hay que pasar a servidores propios o de pago (Mapbox, MapTiler, Stadia, TomTom, HERE…). Solo cambiarían las direcciones de `js/api.js` y del mapa en `js/app.js`.
 
@@ -85,6 +96,9 @@ js/api.js             Búsqueda, rutas, tiempo y tráfico
 js/alerts.js          Análisis del tiempo y del tráfico, y gestor de avisos
 js/guide.js           Textos e iconos de las maniobras
 js/geo.js             Cálculos geográficos y formatos
+js/bus.js             Villavesas: paradas cercanas, salidas y recorridos
+data/villavesas.json  Horarios de villavesas (se regenera cada día)
+scripts/build_villavesas.py   Convierte el GTFS en data/villavesas.json
 sw.js, manifest.webmanifest, icons/   Instalación como app
 vendor/leaflet/       Librería del mapa (Leaflet 1.9.4, licencia BSD)
 ```

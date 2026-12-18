@@ -43,7 +43,7 @@ Después abre `http://localhost:8000`. Marca «Simular trayecto» si no tienes G
 
 ## Tráfico en tiempo real (opcional)
 
-1. Crea una cuenta gratuita en developer.tomtom.com y copia tu clave (API key).
+1. Crea una cuenta gratuita en my.tomtom.com y copia tu clave (API key).
 2. En la app, abre el botón de ajustes (arriba a la derecha) y pega la clave en «Tráfico en tiempo real».
 
 La clave se guarda solo en tu móvil. Sin ella, la app funciona igual pero no avisa de atascos ni accidentes.

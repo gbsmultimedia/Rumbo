@@ -182,6 +182,9 @@ svg:not(.leaflet-zoom-animated){width:22px;height:22px;fill:none;stroke:currentC
 .key-row label{display:flex;flex-direction:column;gap:2px}
 .key-row input{height:44px;border-radius:12px;border:1px solid var(--line);background:#141413;padding:0 14px;font-family:var(--f-mono);font-size:13px;outline:none}
 .key-row input:focus{border-color:var(--ash)}
+.tt-status{font-family:var(--f-mono);font-size:12px;line-height:1.4;color:var(--ash2)}
+.tt-status.ok{color:#7AF0E6}
+.tt-status.err{color:#FF8A70}
 .credits{font-size:11px;color:var(--ash);padding-top:10px;line-height:1.5}
 
 /* ---------- HUD espejo ---------- */

@@ -178,8 +178,9 @@
       <button class="switch" data-set="voz" role="switch" aria-checked="true"><span><b>Indicaciones por voz</b><small>Frases cortas, sin mirar la pantalla</small></span><i></i></button>
       <button class="switch" data-set="heladas" role="switch" aria-checked="true"><span><b>Alerta de heladas</b><small>Cuando en la ruta baje de 3 °C</small></span><i></i></button>
       <div class="key-row">
-        <label for="ttKey"><b>Tráfico en tiempo real</b><small>Clave gratuita de TomTom (developer.tomtom.com). Sin ella no hay avisos de atascos ni accidentes.</small></label>
+        <label for="ttKey"><b>Tráfico en tiempo real</b><small>Clave gratuita de TomTom (my.tomtom.com). Sin ella no hay avisos de atascos ni accidentes.</small></label>
         <input id="ttKey" type="password" autocomplete="off" placeholder="Pega aquí tu clave">
+        <div id="ttStatus" class="tt-status" role="status" hidden></div>
       </div>
       <p class="credits">Mapas © colaboradores de OpenStreetMap. Rutas: OSRM y BRouter. Tiempo: Open‑Meteo. Búsqueda: Photon.</p>
     </div>

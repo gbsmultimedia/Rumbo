@@ -380,7 +380,9 @@ function renderRouteCard() {
     tag = 'A pie'; seg(1, '#EDEBE4'); note = 'Ruta peatonal';
   } else {
     tag = 'Más rápida'; seg(1, '#EDEBE4');
-    note = settings.ttKey ? 'Con avisos de tráfico en tiempo real' : 'Sin tráfico en tiempo real (añade tu clave en ajustes)';
+    note = !settings.ttKey ? 'Sin tráfico en tiempo real (añade tu clave en ajustes)'
+      : state.ttOk === false ? 'La clave de TomTom no funciona: revísala en ajustes'
+      : 'Con avisos de tráfico en tiempo real';
   }
   $('rcTag').textContent = tag;
   $('rcNote').textContent = note;
@@ -418,9 +420,12 @@ async function refreshTraffic() {
     const inc = await getIncidents(settings.ttKey, routeBBox(route));
     if (route !== state.route) return;
     alerts.set('traffic', analyzeIncidents(route, inc));
+    state.ttOk = true;
   } catch (e) {
     console.warn('Tráfico no disponible', e);
+    if (/HTTP (400|401|403)/.test(e.message)) state.ttOk = false;
   }
+  if (!state.nav && state.route === route) renderRouteCard();
   afterAlertsChanged();
 }
 
@@ -554,6 +559,7 @@ function renderSheet() {
   }
   document.querySelectorAll('.switch').forEach((b) => b.setAttribute('aria-checked', String(!!settings[b.dataset.set])));
   $('ttKey').value = settings.ttKey;
+  if (settings.ttKey && keyChecked !== settings.ttKey) checkTrafficKey();
 }
 
 function openSheet() {
@@ -573,9 +579,39 @@ document.querySelectorAll('.switch').forEach((b) => b.addEventListener('click', 
   b.setAttribute('aria-checked', String(settings[k]));
   if (k === 'heladas' && state.route) refreshWeather(state.nav ? state.nav.s : 0);
 }));
+// Comprueba la clave de TomTom pidiendo las incidencias de ahora alrededor de ti.
+let keyChecked = '';
+async function checkTrafficKey() {
+  const el = $('ttStatus');
+  const key = settings.ttKey;
+  if (!key) { el.hidden = true; return; }
+  keyChecked = key;
+  el.hidden = false;
+  el.className = 'tt-status';
+  el.textContent = 'Comprobando la clave…';
+  const c = state.gps ? state.gps.p : [40.4168, -3.7038];
+  const bbox = [c[1] - 0.08, c[0] - 0.06, c[1] + 0.08, c[0] + 0.06].map((x) => x.toFixed(5));
+  try {
+    const inc = await getIncidents(key, bbox);
+    if (settings.ttKey !== key) return;
+    state.ttOk = true;
+    el.className = 'tt-status ok';
+    el.textContent = `✓ Clave válida · ${inc.length} incidencias ahora mismo en ${state.gps ? 'tu zona' : 'Madrid'}`;
+  } catch (e) {
+    if (settings.ttKey !== key) return;
+    const bad = /HTTP (400|401|403)/.test(e.message);
+    state.ttOk = bad ? false : null;
+    el.className = 'tt-status err';
+    el.textContent = bad
+      ? '✗ TomTom rechaza la clave. Revisa que esté completa y que tenga activado Traffic API.'
+      : 'No se pudo comprobar ahora (¿sin conexión?). Se volverá a intentar al calcular una ruta.';
+  }
+  if (state.route && !state.nav) renderRouteCard();
+}
 $('ttKey').addEventListener('change', () => {
   settings.ttKey = $('ttKey').value.trim();
   save();
+  checkTrafficKey();
   if (state.route) { refreshTraffic(); if (!state.nav) renderRouteCard(); }
 });
 

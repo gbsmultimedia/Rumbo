@@ -2,7 +2,7 @@
 import { haversine, bearing, snapToRoute, pointAtDistance, fmtDist, fmtDistText, fmtMin, fmtClock, spokenDist, matchLimits } from './geo.js';
 import { searchPlaces, reverseGeocode, getRoute, getWeather, getIncidents, getSpeedLimits } from './api.js';
 import { isSilent, maneuverText, arrowSvg, laneInfo, lanesHtml } from './guide.js';
-import { initBusScreen, loadBusData, fmtClockMin } from './bus.js';
+import { initBusScreen, loadBusData, fmtClockMin, realtimeLink, copyStopId, REALTIME_URL } from './bus.js';
 import { planTrip, buildTransitRoute, busManeuver, busSpeech, busInfo } from './transit.js';
 import { AlertCenter, analyzeWeather, analyzeIncidents, samplePoints, routeBBox, kickText, hudText, COLORS, ICONS } from './alerts.js';
 
@@ -504,7 +504,7 @@ function renderBusCard(r) {
   const ul = $('rcLegs');
   ul.innerHTML = '';
   ul.hidden = false;
-  const item = (color, kick, title, sub) => {
+  const item = (color, kick, title, sub, extra) => {
     const li = document.createElement('li');
     li.innerHTML = `<div class="tl-rail"><span class="d"></span><span class="ln"></span></div>`;
     li.querySelector('.d').style.background = color;
@@ -514,6 +514,7 @@ function renderBusCard(r) {
     if (typeof title === 'string') ti.textContent = title; else ti.append(...title);
     const sb = document.createElement('div'); sb.className = 'tl-sub'; sb.textContent = sub || '';
     body.append(k, ti, sb);
+    if (extra) body.append(extra);
     li.appendChild(body);
     ul.appendChild(li);
   };
@@ -527,7 +528,8 @@ function renderBusCard(r) {
       const wait = l.board.t - (j ? (opt.legs[j - 1].arr ?? opt.legs[j - 1].alight.t) : opt.dep);
       item(l.route.color, fmtClockMin(l.board.t) + (wait >= 1 ? ` · esperas ${Math.round(wait)} min` : ''),
         [lineChip(l.route), document.createTextNode('→ ' + l.headsign)],
-        `Sube en ${l.board.name} (parada ${l.board.stop.id}) · ${l.stops} parada${l.stops > 1 ? 's' : ''} · bájate en ${l.alight.name} a las ${fmtClockMin(l.alight.t)}`);
+        `Sube en ${l.board.name} (parada ${l.board.stop.id}) · ${l.stops} parada${l.stops > 1 ? 's' : ''} · bájate en ${l.alight.name} a las ${fmtClockMin(l.alight.t)}`,
+        realtimeLink(l.board.stop.id, 'link-btn leg-rt'));
     }
   });
   item('var(--signal)', fmtClockMin(opt.arr), 'Llegada', state.to ? state.to.label : '');
@@ -975,6 +977,15 @@ function renderGuidance() {
     b.textContent = fmtDistText(route.cum[g2.idx] - route.cum[g.idx]);
     chip.appendChild(b);
   } else chip.hidden = true;
+  // Villavesa: mientras vas a la parada o esperas, acceso al tiempo real oficial.
+  const waitLeg = g.type === 'board' ? g.leg : g.type === 'alight' && g.next && dist < 300 ? g.next : null;
+  const rt = $('rtChip');
+  rt.hidden = !waitLeg;
+  if (waitLeg && rt.dataset.stop !== String(waitLeg.board.stop.id)) {
+    rt.dataset.stop = waitLeg.board.stop.id;
+    rt.href = REALTIME_URL;
+    rt.textContent = `Espera real · parada ${waitLeg.board.stop.id} ↗`;
+  }
   // Llegada y velocidad
   const remaining = Math.max(0, route.distance - nav.s);
   // En villavesa manda el horario: la llegada es la del último autobús más lo que queda a pie.
@@ -1064,6 +1075,7 @@ function arrive() {
   setTimeout(() => { if (state.nav === nav) stopNav(); }, 8000);
 }
 
+$('rtChip').addEventListener('click', () => copyStopId($('rtChip').dataset.stop));
 $('btnStart').addEventListener('click', () => startNav());
 $('btnStartMirror').addEventListener('click', () => startNav({ mirror: true }));
 $('btnStop').addEventListener('click', stopNav);

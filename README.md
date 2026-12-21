@@ -54,7 +54,7 @@ En la pantalla principal, el botón «Villavesas cerca de ti» muestra las parad
 
 - Toca una salida para ver por qué paradas pasa ese autobús y a qué hora llega a cada una.
 - «Ir andando →» calcula la ruta a pie hasta la parada.
-- Son **horarios programados**, no la posición real de los autobuses. Cada parada tiene un enlace «Web oficial ↗» con los tiempos de espera reales.
+- Son **horarios programados**, no la posición real de los autobuses. El botón «Espera real · nº ↗» abre la página de Tiempo real de la web oficial (tuvillavesa.es) y copia el número de parada para pegarlo en su buscador. La web oficial no tiene una dirección por parada. El mismo botón sale en cada autobús de un viaje planificado y durante la navegación, mientras vas a la parada o esperas.
 
 ### De A a B en villavesa
 

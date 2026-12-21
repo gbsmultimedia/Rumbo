@@ -110,6 +110,7 @@ html[data-theme="claro"] .theme-btn .ic-moon{opacity:1;transform:none}
 .rc-legs{padding-top:4px}
 .rc-legs .tl-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rc-legs .line-chip{height:24px}
+.leg-rt{align-self:flex-start;display:inline-flex;align-items:center;text-decoration:none;margin-top:2px}
 .map-slot{position:relative}
 #slotPlan{height:180px;border-radius:12px;overflow:hidden;border:1px solid var(--tile-line);isolation:isolate}
 .plan-msg{font-size:14px;color:var(--ash2);padding:4px 2px}
@@ -156,6 +157,7 @@ html[data-theme="claro"] .theme-btn .ic-moon{opacity:1;transform:none}
 .next-chip{align-self:flex-start;background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:7px 14px;display:flex;align-items:center;gap:8px;font-family:var(--f-mono);font-size:12px;color:var(--ash2)}
 .next-chip svg{width:16px;height:16px;color:var(--bone);stroke-width:2}
 .next-chip b{color:var(--bone);font-weight:500}
+.rt-chip{text-decoration:none;color:var(--bone);text-transform:uppercase;letter-spacing:.06em;min-height:36px}
 .banner{background:var(--tile);border:1px solid var(--c,var(--signal));border-radius:18px;padding:12px 10px 12px 12px;display:flex;align-items:center;gap:12px;animation:slidein .35s ease-out}
 @keyframes slidein{from{transform:translateY(-8px);opacity:.4}to{transform:none;opacity:1}}
 .bn-icon{width:44px;height:44px;flex:none;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}

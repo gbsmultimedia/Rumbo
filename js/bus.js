@@ -131,6 +131,30 @@ export function fmtClockMin(m) {
   return `${String(Math.floor(mm / 60)).padStart(2, '0')}:${String(mm % 60).padStart(2, '0')}`;
 }
 
+/* ---------------- Tiempo real oficial ---------------- */
+
+// La web oficial no tiene una dirección por parada: abrimos su página de «Tiempo real»
+// y copiamos el número de parada para pegarlo en su buscador.
+export const REALTIME_URL = 'https://tuvillavesa.es/es/real-time';
+
+export function copyStopId(id) {
+  try {
+    if (navigator.clipboard) navigator.clipboard.writeText(String(id)).catch(() => {});
+  } catch { /* sin portapapeles */ }
+}
+
+export function realtimeLink(stopId, cls = 'link-btn') {
+  const a = document.createElement('a');
+  a.className = cls;
+  a.textContent = `Espera real · ${stopId} ↗`;
+  a.title = `Abre el tiempo real oficial; el número de parada ${stopId} queda copiado para pegarlo`;
+  a.href = REALTIME_URL;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.addEventListener('click', () => copyStopId(stopId));
+  return a;
+}
+
 /* ---------------- Pantalla ---------------- */
 
 const $ = (id) => document.getElementById(id);
@@ -244,11 +268,7 @@ export function initBusScreen(ctx) {
         if (layer) layer.clearLayers();
         ctx.walkTo(s);
       });
-      const web = el('a', 'link-btn', 'Web oficial ↗');
-      web.href = `https://www.infotuc.es/index.php/es/${encodeURIComponent(s.id)}`;
-      web.target = '_blank';
-      web.rel = 'noopener';
-      acts.append(walk, web);
+      acts.append(walk, realtimeLink(s.id));
       card.append(acts);
       list.append(card);
     });

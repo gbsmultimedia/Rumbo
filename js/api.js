@@ -88,9 +88,18 @@ async function osrmRoute(profile, a, b) {
       const lanes = it && it.lanes && it.lanes.length > 1
         ? it.lanes.map((l) => ({ ind: l.indications || ['none'], ok: !!l.valid, use: l.valid_indication || null }))
         : null;
-      steps.push({ idx, type: m.type, mod: m.modifier || 'straight', exit: m.exit || null, name: st.name || st.ref || '', lanes });
+      steps.push({ idx, type: m.type, mod: m.modifier || 'straight', exit: m.exit || null, name: st.name || st.ref || '', lanes,
+        bIn: m.bearing_before, bOut: m.bearing_after, side: st.driving_side || 'right' });
     }
   }
+  // Rotondas: ángulo real entre la entrada y la salida (para dibujarla), con el rumbo de
+  // salida del paso «exit roundabout» que OSRM pone justo detrás.
+  steps.forEach((st, i) => {
+    const nx = steps[i + 1];
+    if (/roundabout|rotary/.test(st.type) && !/^exit/.test(st.type) && nx && /^exit (roundabout|rotary)/.test(nx.type)) {
+      st.turn = ((nx.bOut - st.bIn) % 360 + 540) % 360 - 180;
+    }
+  });
   return { coords, cum: cumulative(coords), distance: r.distance, duration: r.duration, steps, cyclePct: null, ascend: null, source: 'osrm-' + profile };
 }
 

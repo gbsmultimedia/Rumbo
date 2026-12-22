@@ -69,6 +69,8 @@ Los horarios salen de los datos abiertos (GTFS) del Transporte Urbano Comarcal, 
 
 ## Indicaciones y modo espejo
 
+- El mapa de la navegación gira según la marcha: lo que tienes delante queda siempre arriba y tu posición va en la parte baja de la pantalla, para ver más camino. La brújula de la derecha lo cambia a «norte arriba» y vuelta. Si mueves el mapa con el dedo, «Centrar» lo devuelve a tu posición.
+- Las flechas tienen una flechita blanca que recorre el trazo rojo una y otra vez (es lo que mejor se ve en el reflejo). Las rotondas se dibujan con su anillo, las salidas que dejas atrás y la tuya en rojo, con el número de salida grande en el centro.
 - La voz dice el nombre de la calle una sola vez, en el primer aviso. Después solo dice la maniobra («Ahora, gira a la derecha»). En las rotondas solo avisa de la salida que hay que tomar.
 - Si OpenStreetMap tiene los carriles de un cruce, una rotonda o una salida, aparece una flecha por carril y se resaltan las que te sirven. La voz lo dice una vez («colócate en el carril derecho»).
 - Límite de velocidad: una señal junto a tu velocidad. Si lo superas en 3 km/h o más, tu velocidad se enmarca en rojo y parpadea suavemente hasta que bajes.
@@ -76,16 +78,25 @@ Los horarios salen de los datos abiertos (GTFS) del Transporte Urbano Comarcal, 
   - Lejos de la siguiente maniobra, la flecha recta queda tenue y centrada. Al acercarte gana intensidad y cambia a la flecha de la maniobra, con los carriles.
   - Cuando la voz anuncia la maniobra, el nombre de la calle aparece en grande unos segundos. A menos de 300 m aparece la cuenta atrás en grande.
   - Los cambios se hacen con transiciones suaves.
+- «Flechas» abre la misma pantalla sin reflejar, solo con flechas, distancia, velocidad y avisos. Sirve con el móvil en el soporte, en vertical o en horizontal.
 - Botones del modo espejo:
   - «Ver normal / Volver a espejo» invierte la imagen para que se lea bien reflejada en el cristal.
   - «Eje» cambia hacia dónde se invierte (según cómo pongas el móvil).
   - «Estirar» (×1, ×1,25 o ×1,5) alarga la imagen hacia el cristal para compensar la inclinación del parabrisas.
-- El botón del sol y la luna, arriba junto a los ajustes, cambia la app entre modo oscuro y modo claro (blanco con letra negra). El modo espejo sigue siempre en negro.
+- El botón del sol y la luna, arriba junto a los ajustes, cambia la app entre modo oscuro y modo claro (blanco con letra negra). Por defecto va en automático: claro de día y oscuro desde la puesta de sol en tu posición. Al pulsar el botón se queda fijo; el automático se vuelve a activar en Ajustes («Tema automático»). El modo espejo sigue siempre en negro.
+
+## Radio
+
+- El botón de la radio (arriba en la pantalla principal y abajo durante la navegación) abre una rueda de estilos: noticias, deportes, pop, rock, clásicos, electrónica, hip-hop, latina, jazz y soul, clásica, chill y metal.
+- Al tocar un estilo suena la emisora más votada de ese estilo en tu país. Si vuelves a tocarlo, pasa a la siguiente. Debajo está la lista completa. Arriba se elige el país o «Todo el mundo». Si en tu país hay pocas emisoras de un estilo, se completa con las más votadas del mundo.
+- Cuando habla la voz de las indicaciones, la radio baja de volumen y vuelve a subir al terminar. En iPhone la web no puede cambiar el volumen, así que la radio se pausa un momento mientras habla la voz.
+- Los botones del volante o de los auriculares (Bluetooth) sirven para pasar de emisora y para pausarla.
+- Las emisoras salen de Radio Browser (radio-browser.info), una base de datos abierta que mantienen sus usuarios. Solo se usan las que emiten por https. Si una emisora no responde en 10 segundos, salta sola a la siguiente.
 
 ## Uso del modo espejo
 
 - Usa un soporte antideslizante para el salpicadero. El texto debe quedar hacia el cristal.
-- Pon el brillo al máximo; si es posible, úsalo de noche o con luz baja.
+- Pon el brillo al máximo y quita el brillo automático mientras lo uses. Una app web no puede cambiar el brillo de la pantalla (solo una app nativa puede), así que las primeras veces la app te lo recuerda al entrar en espejo. Si es posible, úsalo de noche o con luz baja.
 - Prepara la ruta antes de arrancar. La app está pensada para no tocarla mientras conduces.
 - En Android la pantalla se pone en horizontal y a pantalla completa. En iPhone no se puede bloquear el giro desde una web: gira el móvil a mano.
 
@@ -100,6 +111,7 @@ Los horarios salen de los datos abiertos (GTFS) del Transporte Urbano Comarcal, 
 | Tiempo, lluvia y temperaturas | Open‑Meteo |
 | Tráfico (opcional) | TomTom Traffic Incidents |
 | Horarios de villavesas | GTFS del Transporte Urbano Comarcal (Mobility Database) |
+| Radio | Radio Browser (radio-browser.info) y las propias emisoras |
 
 Son servicios públicos pensados para un uso personal y moderado. Si la app se va a usar mucho o a publicar para otras personas, hay que pasar a servidores propios o de pago (Mapbox, MapTiler, Stadia, TomTom, HERE…). Solo cambiarían las direcciones de `js/api.js` y del mapa en `js/app.js`.
 
@@ -122,6 +134,7 @@ js/guide.js           Textos e iconos de las maniobras
 js/geo.js             Cálculos geográficos y formatos
 js/bus.js             Villavesas: paradas cercanas, salidas y recorridos
 js/transit.js         Villavesas: planificador de A a B con transbordos
+js/radio.js           Radio por internet: rueda de estilos, emisoras y bajada de volumen al hablar
 data/villavesas.json  Horarios de villavesas (se regenera cada día)
 scripts/build_villavesas.py   Convierte el GTFS en data/villavesas.json
 sw.js, manifest.webmanifest, icons/   Instalación como app

@@ -4,6 +4,7 @@ import { searchPlaces, reverseGeocode, getRoute, getWeather, getIncidents, getSp
 import { isSilent, maneuverText, arrowSvg, laneInfo, lanesHtml } from './guide.js';
 import { initBusScreen, loadBusData, fmtClockMin, realtimeLink, copyStopId, REALTIME_URL } from './bus.js';
 import { planTrip, buildTransitRoute, busManeuver, busSpeech, busInfo } from './transit.js';
+import { initRadio, duck } from './radio.js';
 import { AlertCenter, analyzeWeather, analyzeIncidents, samplePoints, routeBBox, kickText, hudText, COLORS, ICONS } from './alerts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,27 +12,55 @@ const params = new URLSearchParams(location.search);
 
 /* ---------------- Ajustes ---------------- */
 
-const DEFAULTS = { calma: true, voz: true, heladas: true, ttKey: '', mode: 'coche', bike: 'carril', flip: true, axis: 'v', stretch: 1, claro: false, recents: [] };
+const DEFAULTS = { calma: true, voz: true, heladas: true, ttKey: '', mode: 'coche', bike: 'carril', flip: true, axis: 'v', stretch: 1, claro: false, temaAuto: true, norteArriba: false, brilloAviso: 0, radioPais: '', radioVol: 0.9, recents: [] };
 const settings = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('rumbo') || '{}'));
 const save = () => localStorage.setItem('rumbo', JSON.stringify(settings));
 
-// Modo claro u oscuro de la app (el modo espejo siempre es negro).
-function applyTheme() {
-  document.documentElement.dataset.theme = settings.claro ? 'claro' : 'oscuro';
-  document.querySelector('meta[name="theme-color"]').content = settings.claro ? '#F5F3EE' : '#0A0A0A';
-  const b = $('btnTheme');
-  b.setAttribute('aria-pressed', String(!!settings.claro));
-  b.setAttribute('aria-label', settings.claro ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro');
+// ¿Es de día? Hora de salida y puesta del sol (algoritmo de la NOAA) en tu posición.
+function isDaylight(p, date = new Date()) {
+  const [lat, lon] = p || [42.81, -1.64];
+  const rad = Math.PI / 180;
+  const start = Date.UTC(date.getUTCFullYear(), 0, 0);
+  const g = (2 * Math.PI / 365) * ((date - start) / 864e5 - 1);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const cosHa = Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(decl)) - Math.tan(lat * rad) * Math.tan(decl);
+  if (cosHa > 1) return false;   // noche polar
+  if (cosHa < -1) return true;   // día polar
+  const ha = Math.acos(cosHa) / rad;
+  const now = date.getUTCHours() * 60 + date.getUTCMinutes();
+  const rise = 720 - 4 * (lon + ha) - eq, set = 720 - 4 * (lon - ha) - eq;
+  const t = ((now - rise) % 1440 + 1440) % 1440;
+  return t < ((set - rise) % 1440 + 1440) % 1440;
 }
-applyTheme();
-$('btnTheme').addEventListener('click', () => {
-  settings.claro = !settings.claro;
-  save();
+
+// Modo claro u oscuro de la app (el modo espejo siempre es negro). En automático,
+// claro de día y oscuro desde la puesta de sol, para que la pantalla no deslumbre de noche.
+const themeClaro = () => (settings.temaAuto ? isDaylight(state.gps && state.gps.p) : !!settings.claro);
+function applyTheme(anim = false) {
+  const claro = themeClaro();
+  const theme = claro ? 'claro' : 'oscuro';
+  if (document.documentElement.dataset.theme === theme) return;
   // Transición suave de colores al cambiar.
-  document.documentElement.classList.add('theme-anim');
-  applyTheme();
-  setTimeout(() => document.documentElement.classList.remove('theme-anim'), 600);
+  if (anim) {
+    document.documentElement.classList.add('theme-anim');
+    setTimeout(() => document.documentElement.classList.remove('theme-anim'), 600);
+  }
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content = claro ? '#F5F3EE' : '#0A0A0A';
+  const b = $('btnTheme');
+  b.setAttribute('aria-pressed', String(claro));
+  b.setAttribute('aria-label', claro ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro');
+}
+$('btnTheme').addEventListener('click', () => {
+  // Elegirlo a mano quita el automático (se puede volver a activar en Ajustes).
+  settings.claro = !themeClaro();
+  settings.temaAuto = false;
+  save();
+  applyTheme(true);
+  syncSwitches();
 });
+setInterval(() => applyTheme(true), 5 * 60 * 1000);
 
 /* ---------------- Estado ---------------- */
 
@@ -44,6 +73,7 @@ const state = {
   routeSeq: 0,
   weatherOk: null
 };
+applyTheme();
 
 /* ---------------- Voz ---------------- */
 
@@ -63,6 +93,13 @@ function speak(text, urgent = false) {
   u.lang = 'es-ES';
   if (voice) u.voice = voice;
   u.rate = 1.05;
+  // La radio baja mientras habla la voz y vuelve a subir al terminar.
+  const maxMs = 2500 + text.length * 110;
+  duck(true, maxMs);
+  u.onstart = () => duck(true, maxMs);
+  u.onend = u.onerror = () => setTimeout(() => {
+    if (!speechSynthesis.speaking && !speechSynthesis.pending) duck(false);
+  }, 400);
   speechSynthesis.speak(u);
 }
 
@@ -112,6 +149,14 @@ function ensureMap() {
   map.on('dragstart', () => {
     if (state.nav) { follow = false; $('btnRecenter').hidden = false; }
   });
+  // Con el mapa girado, el arrastre del dedo se gira igual para que el mapa siga al dedo.
+  const drag = map.dragging && map.dragging._draggable;
+  if (drag) drag.on('predrag', function () {
+    if (!rot.on || !rot.deg) return;
+    const a = rot.deg * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+    const o = this._newPos.subtract(this._startPos);
+    this._newPos = this._startPos.add(L.point(o.x * c - o.y * sn, o.x * sn + o.y * c));
+  });
   map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   map.setView([40.4168, -3.7038], 13);
 }
@@ -119,8 +164,67 @@ function ensureMap() {
 function moveMapTo(slotId) {
   ensureMap();
   $(slotId).appendChild(map.getContainer());
+  layoutMap();
   setTimeout(() => map.invalidateSize(), 50);
 }
+
+/* Mapa orientado según la marcha («rumbo arriba»): durante la navegación el mapa gira
+   para que lo que tienes delante quede siempre hacia arriba, y tu posición se coloca
+   en la parte baja de la pantalla para ver más camino por delante. Leaflet no gira
+   mapas, así que giramos su contenedor: lo hacemos lo bastante grande para que al
+   girar no queden esquinas vacías, con el centro (tu posición) como eje. */
+const rot = { on: false, deg: 0 };
+function layoutMap() {
+  if (!map) return;
+  const el = map.getContainer();
+  const slot = $('slotNav');
+  const on = !!state.nav && !settings.norteArriba && el.parentNode === slot;
+  const center = state.nav && map.getCenter();
+  if (on) {
+    const w = slot.clientWidth, h = slot.clientHeight;
+    const py = Math.round(Math.min(h * 0.64, h - 250));
+    const D = 2 * Math.ceil(Math.hypot(w / 2, Math.max(py, h - py))) + 8;
+    Object.assign(el.style, { inset: 'auto', width: D + 'px', height: D + 'px', left: Math.round(w / 2 - D / 2) + 'px', top: Math.round(py - D / 2) + 'px' });
+  } else {
+    for (const k of ['inset', 'width', 'height', 'left', 'top', 'transform']) el.style[k] = '';
+    rot.deg = 0;
+  }
+  el.classList.toggle('rotmap', on);
+  $('app').classList.toggle('map-rot', on);
+  if (on !== rot.on) {
+    rot.on = on;
+    map.invalidateSize({ pan: false });
+    if (center) map.setView(center, map.getZoom(), { animate: false });
+    if (on) applyBearing(rot.deg, true);
+  }
+  renderCompass();
+}
+// Gira el mapa hacia `b` (grados) por el camino más corto.
+function applyBearing(b, now = false) {
+  if (!rot.on || b == null || isNaN(b)) return;
+  let d = ((b - rot.deg) % 360 + 540) % 360 - 180;
+  if (!now && Math.abs(d) < 4) return;     // pequeñas oscilaciones del GPS: no se gira
+  rot.deg += d;
+  const el = map.getContainer();
+  el.style.transition = now ? 'none' : '';
+  el.style.transform = `rotate(${-rot.deg}deg)`;
+  el.style.setProperty('--rot', rot.deg + 'deg');
+  renderCompass();
+}
+function renderCompass() {
+  const b = $('btnCompass');
+  if (!b) return;
+  b.querySelector('svg').style.transform = `rotate(${-rot.deg}deg)`;
+  b.setAttribute('aria-pressed', String(!settings.norteArriba));
+  b.setAttribute('aria-label', settings.norteArriba ? 'Mapa con el norte arriba. Pulsa para orientarlo según la marcha' : 'Mapa orientado según la marcha. Pulsa para poner el norte arriba');
+}
+$('btnCompass').addEventListener('click', () => {
+  settings.norteArriba = !settings.norteArriba;
+  save();
+  layoutMap();
+  toast(settings.norteArriba ? 'Mapa con el norte arriba' : 'Mapa orientado según la marcha', 1800);
+});
+window.addEventListener('resize', () => { if (rot.on) { rot.on = false; layoutMap(); } });
 
 function drawRoute(route) {
   ensureMap();
@@ -170,6 +274,8 @@ function setMe(p, heading) {
 
 /* ---------------- GPS ---------------- */
 
+let sunByGps = false;
+
 function setGpsStatus(ok, text) {
   $('gpsLed').classList.toggle('off', !ok);
   $('gpsText').textContent = text;
@@ -190,6 +296,7 @@ function startGps() {
       speed = dt > 0 ? haversine(prev.p, p) / dt : 0;
     }
     state.gps = { p, acc: c.accuracy, speed: speed || 0, heading: c.heading, ts: pos.timestamp };
+    if (!sunByGps) { sunByGps = true; applyTheme(true); }
     setGpsStatus(c.accuracy < 100, c.accuracy < 100 ? 'GPS en línea' : 'GPS impreciso');
     if (state.nav && !state.nav.sim) onFix(state.gps);
     if (state.pendingMe) { state.pendingMe = false; computeRoute(); }
@@ -742,11 +849,14 @@ function renderSheet() {
     li.appendChild(body);
     ul.appendChild(li);
   }
-  document.querySelectorAll('.switch').forEach((b) => b.setAttribute('aria-checked', String(!!settings[b.dataset.set])));
+  syncSwitches();
   $('ttKey').value = settings.ttKey;
   if (settings.ttKey && keyChecked !== settings.ttKey) checkTrafficKey();
 }
 
+function syncSwitches() {
+  document.querySelectorAll('.switch').forEach((b) => b.setAttribute('aria-checked', String(!!settings[b.dataset.set])));
+}
 function openSheet() {
   alerts.unseen = 0;
   $('alertDot').hidden = true;
@@ -763,6 +873,7 @@ document.querySelectorAll('.switch').forEach((b) => b.addEventListener('click', 
   save();
   b.setAttribute('aria-checked', String(settings[k]));
   if (k === 'heladas' && state.route) refreshWeather(state.nav ? state.nav.s : 0);
+  if (k === 'temaAuto') applyTheme(true);
 }));
 // Comprueba la clave de TomTom pidiendo las incidencias de ahora alrededor de ti.
 let keyChecked = '';
@@ -851,6 +962,7 @@ function startNav({ mirror = false } = {}) {
   $('simBadge').hidden = !sim;
   $('sheet').hidden = true;
   setScreen('nav');
+  rot.deg = 0;
   moveMapTo('slotNav');
   map.setZoom(ZOOM[route.mode]);
   keepAwake();
@@ -865,12 +977,12 @@ function startNav({ mirror = false } = {}) {
     state.nav.vs[route.guide.indexOf(g)] = { last: covered.length ? Math.min(...covered) : Infinity, lastD: d0, named: true };
     if (g.type !== 'arrive' && !isBus(g)) showHudStreet(g);
   }
-  $('btnMirror').hidden = route.mode === 'bus';
+  $('btnMirror').hidden = $('btnArrows').hidden = route.mode === 'bus';
   timers.push(setInterval(() => refreshWeather(state.nav ? state.nav.s : 0), 10 * 60 * 1000));
   timers.push(setInterval(refreshTraffic, 3 * 60 * 1000));
   if (sim) startSim();
   else if (state.gps) onFix(state.gps);
-  if (mirror) enterHud();
+  if (mirror) enterHud('espejo');
 }
 
 function stopNav() {
@@ -884,6 +996,7 @@ function stopNav() {
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   exitHud();
   setScreen('plan');
+  layoutMap();
   if (state.route) {
     moveMapTo('slotPlan');
     setTimeout(() => map.fitBounds(L.latLngBounds(state.route.coords), { padding: [24, 24] }), 80);
@@ -919,6 +1032,8 @@ function onFix(fix) {
   const heading = fix.heading != null && !isNaN(fix.heading) && nav.speed > 1
     ? fix.heading : bearing(route.coords[nav.idx], route.coords[Math.min(nav.idx + 1, route.coords.length - 1)]);
   setMe(fix.p, heading);
+  // Rumbo del mapa: hacia dónde va la ruta 30 m por delante (más estable que el del GPS).
+  applyBearing(sn.dist <= thr ? bearing(pointAtDistance(route, nav.s).p, pointAtDistance(route, Math.min(route.distance, nav.s + 30)).p) : heading);
   if (follow) {
     const z = (route.mode === 'coche' && nav.speed > 17) || (route.mode === 'bus' && nav.speed > 5) ? 16 : ZOOM[route.mode];
     map.setView(fix.p, z, { animate: true, duration: 0.8 });
@@ -958,7 +1073,9 @@ function renderGuidance() {
   const d = fmtDist(dist);
   const levels = g.levels || voiceLevels(route.mode, nav.speed);
   const lanes = laneInfo(g.lanes);
-  $('manIcon').innerHTML = arrowSvg(g);
+  // Solo se redibuja al cambiar de maniobra (si no, la animación volvería a empezar).
+  const mk = [state.routeSeq, gi, g.idx, g.type, g.mod, g.exit].join(':');
+  if ($('manIcon').dataset.k !== mk) { $('manIcon').dataset.k = mk; $('manIcon').innerHTML = arrowSvg(g); }
   $('manDist').textContent = d.n;
   $('manDistU').textContent = d.u;
   $('manText').textContent = isBus(g) ? busManeuver(g) : maneuverText(g);
@@ -972,7 +1089,7 @@ function renderGuidance() {
   const chip = $('nextChip');
   if (g2 && route.cum[g2.idx] - route.cum[g.idx] < 1500) {
     chip.hidden = false;
-    chip.innerHTML = 'Luego ' + arrowSvg(g2);
+    chip.innerHTML = 'Luego ' + arrowSvg(g2, '', { anim: false });
     const b = document.createElement('b');
     b.textContent = fmtDistText(route.cum[g2.idx] - route.cum[g.idx]);
     chip.appendChild(b);
@@ -1058,6 +1175,7 @@ function arrive() {
   nav.arrived = true;
   stopSim();
   $('manIcon').innerHTML = arrowSvg({ type: 'arrive' });
+  $('manIcon').dataset.k = 'fin';
   $('manDist').textContent = '';
   $('manDistU').textContent = '';
   $('manText').textContent = 'Has llegado';
@@ -1145,46 +1263,73 @@ function setHudArrow(g, key) {
   if (hudSt.arrowKey === key) return;
   hudSt.arrowKey = key;
   const el = $('hudArrow');
-  el.innerHTML = arrowSvg(g);
+  el.innerHTML = arrowSvg(g, '', { anim: key !== -1 });
   el.classList.remove('swap');
   void el.offsetWidth;
   el.classList.add('swap');
 }
 
 const STRETCH = [1, 1.25, 1.5];
+// El modo espejo (reflejado, para el parabrisas) y el modo «solo flechas» (la misma
+// pantalla sin reflejar, para llevar el móvil en el soporte, en vertical o en horizontal).
+let hudMode = 'espejo';
 function applyFlip() {
   const inner = $('hudInner');
-  const k = settings.stretch || 1;
+  const mirror = hudMode === 'espejo';
+  const flip = mirror && settings.flip;
+  const k = mirror ? settings.stretch || 1 : 1;
+  $('hud').dataset.mode = hudMode;
+  $('hud').setAttribute('aria-label', mirror ? 'Modo espejo' : 'Solo flechas');
+  $('hudExit').setAttribute('aria-label', mirror ? 'Salir del modo espejo' : 'Volver al mapa');
   inner.style.setProperty('--k', k);
-  inner.style.setProperty('--sx', settings.flip && settings.axis === 'h' ? -1 : 1);
-  inner.style.setProperty('--sy', (settings.flip && settings.axis === 'v' ? -1 : 1) * k);
+  inner.style.setProperty('--sx', flip && settings.axis === 'h' ? -1 : 1);
+  inner.style.setProperty('--sy', (flip && settings.axis === 'v' ? -1 : 1) * k);
   $('hudFlip').setAttribute('aria-pressed', String(settings.flip));
   $('hudFlipLabel').textContent = settings.flip ? 'Ver normal' : 'Volver a espejo';
   $('hudAxisLabel').textContent = settings.axis === 'v' ? 'Eje ↕' : 'Eje ↔';
   $('hudStretchLabel').textContent = 'Estirar ×' + String(k).replace('.', ',');
 }
 
-async function enterHud() {
+async function enterHud(mode = 'espejo') {
+  hudMode = mode === 'flechas' ? 'flechas' : 'espejo';
   applyFlip();
   hudSt.arrowKey = null;
   $('hud').hidden = false;
+  if (hudMode === 'espejo') brightnessHint();
   try {
     if (document.documentElement.requestFullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen();
-    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+    // En espejo, horizontal; «solo flechas» se adapta a como tengas el móvil.
+    if (hudMode === 'espejo' && screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
   } catch { /* iOS no permite bloquear la orientación: se adapta solo */ }
   if (state.nav && !state.nav.arrived) renderGuidance();
   renderHudAlert();
 }
+// Un navegador no puede cambiar el brillo de la pantalla (solo una app nativa puede),
+// así que al entrar en espejo lo recordamos las primeras veces.
+let hintTimer;
+function brightnessHint() {
+  if ((settings.brilloAviso || 0) >= 4) return;
+  settings.brilloAviso = (settings.brilloAviso || 0) + 1;
+  save();
+  const h = $('hudHint');
+  h.hidden = false;
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => { h.hidden = true; }, 7000);
+}
+$('hudHint').addEventListener('click', () => { $('hudHint').hidden = true; });
+
 function exitHud() {
   if ($('hud').hidden) return;
   $('hud').hidden = true;
+  $('hudHint').hidden = true;
   try {
     if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
     if (document.fullscreenElement) document.exitFullscreen();
   } catch { /* nada */ }
   if (map) setTimeout(() => map.invalidateSize(), 100);
 }
-$('btnMirror').addEventListener('click', enterHud);
+$('btnMirror').addEventListener('click', () => enterHud('espejo'));
+$('btnArrows').addEventListener('click', () => enterHud('flechas'));
 $('hudExit').addEventListener('click', exitHud);
 $('hudFlip').addEventListener('click', () => { settings.flip = !settings.flip; save(); applyFlip(); });
 $('hudAxis').addEventListener('click', () => { settings.axis = settings.axis === 'v' ? 'h' : 'v'; save(); applyFlip(); });
@@ -1228,6 +1373,10 @@ initBusScreen({
     computeRoute();
   }
 });
+
+/* ---------------- Radio ---------------- */
+
+initRadio({ settings, save, toast });
 
 /* ---------------- Arranque ---------------- */
 

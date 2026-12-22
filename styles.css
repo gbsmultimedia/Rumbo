@@ -430,3 +430,16 @@ html[data-theme="claro"] .switch i::after{background:#FFF;box-shadow:0 1px 3px r
 .rl-txt small{font-size:12px;color:var(--ash2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rl-item.on .eq{display:flex}
 @media (prefers-reduced-motion:reduce){.eq i{animation:none;height:60%}.rotmap,.compass svg{transition:none}}
+
+/* ---------- Retenciones en el mapa ---------- */
+.jam-flow{animation:jamflow .9s linear infinite}
+@keyframes jamflow{to{stroke-dashoffset:-12}}
+.jam-pill{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 12px));white-space:nowrap;display:flex;align-items:center;gap:7px;background:#7A0A00;color:#FFF;border:1px solid #FF3B1F;border-radius:999px;padding:6px 12px;font-family:var(--f-mono);font-size:12px;letter-spacing:.04em;box-shadow:0 8px 20px -8px #000,0 0 18px rgba(255,59,31,.45);animation:fadein .5s ease-out}
+.jam-pill b{font-weight:700}
+.jam-pill .jp-dot{width:8px;height:8px;border-radius:50%;background:#FF3B1F;box-shadow:0 0 0 3px rgba(255,59,31,.3);animation:blink 1.2s steps(1) infinite}
+.jam-pill::after{content:"";position:absolute;left:50%;bottom:-6px;width:10px;height:10px;margin-left:-5px;background:#7A0A00;border-right:1px solid #FF3B1F;border-bottom:1px solid #FF3B1F;transform:rotate(45deg)}
+.rotmap .jam-pill{transform:rotate(var(--rot,0deg)) translate(-50%,calc(-100% - 12px));transform-origin:0 0}
+.mini-alerts li.tap{cursor:pointer;border-radius:10px;margin:-4px -6px;padding:4px 6px}
+.mini-alerts li.tap:active{background:var(--signal-dim)}
+.mini-alerts li.tap .w::after{content:" ⌖";color:var(--signal)}
+@media (prefers-reduced-motion:reduce){.jam-flow,.jam-pill .jp-dot{animation:none}}

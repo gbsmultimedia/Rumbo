@@ -149,6 +149,8 @@ function ensureMap() {
   map.on('dragstart', () => {
     if (state.nav) { follow = false; $('btnRecenter').hidden = false; }
   });
+  el.addEventListener('pointerdown', cancelJamReturn);
+  el.addEventListener('wheel', cancelJamReturn, { passive: true });
   // Con el mapa girado, el arrastre del dedo se gira igual para que el mapa siga al dedo.
   const drag = map.dragging && map.dragging._draggable;
   if (drag) drag.on('predrag', function () {
@@ -252,15 +254,72 @@ function drawRoute(route) {
   setTimeout(() => { routeGlow.redraw(); routeLine.redraw(); }, 400);
 }
 
+// Tramo de la ruta entre s0 y s1 (metros desde el inicio).
+function routeSlice(route, s0, s1) {
+  const out = [pointAtDistance(route, s0).p];
+  for (let i = 0; i < route.coords.length; i++) if (route.cum[i] > s0 && route.cum[i] < s1) out.push(route.coords[i]);
+  out.push(pointAtDistance(route, s1).p);
+  return out;
+}
+// Tramo de una retención o incidencia: al menos 160 m para que se vea.
+function jamSpan(route, a) {
+  const end = Math.max(a.endS || a.atS, a.atS + 160);
+  const s0 = Math.max(0, a.atS - Math.max(0, 160 - (end - a.atS)) / 2);
+  return routeSlice(route, s0, Math.min(route.distance, end));
+}
+const isJam = (a) => a.tt && (a.kind === 'traffic' || a.kind === 'accident') && a.sev >= 2;
+// La retención que más importa: la más grave, la que más retrasa y, si no, la primera.
+function mainJam() {
+  return alerts.all().filter(isJam).sort((x, y) => y.sev - x.sev || (y.delay || 0) - (x.delay || 0) || x.atS - y.atS)[0] || null;
+}
+
 function drawAlertMarkers() {
   if (!map || !state.route) return;
   alertLayer.clearLayers();
+  const main = mainJam();
   for (const a of alerts.all()) {
+    if (isJam(a)) {
+      // Retenciones y cortes: el tramo afectado pintado encima de la ruta, con rayas que avanzan.
+      const span = jamSpan(state.route, a);
+      L.polyline(span, { color: '#7A0A00', weight: 12, opacity: 0.95, lineCap: 'round', interactive: false }).addTo(alertLayer);
+      L.polyline(span, { color: '#FFFFFF', weight: 3, opacity: 0.95, dashArray: '2 10', lineCap: 'round', className: 'jam-flow', interactive: false }).addTo(alertLayer);
+      if (a === main) {
+        L.marker(span[Math.floor(span.length / 2)], {
+          icon: L.divIcon({ className: '', html: `<div class="jam-pill"><span class="jp-dot"></span>${a.short || 'Tráfico'}${a.delay ? ` · <b>+${a.delay} min</b>` : ''}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] }),
+          interactive: false, keyboard: false, zIndexOffset: 1000
+        }).addTo(alertLayer);
+      }
+      continue;
+    }
     const p = pointAtDistance(state.route, a.atS).p;
     L.marker(p, {
       icon: L.divIcon({ className: '', html: `<div class="al-marker" style="background:${COLORS[a.kind]}"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] }),
       interactive: false, keyboard: false
     }).addTo(alertLayer);
+  }
+}
+
+/* Al calcular la ruta, si hay una retención, el mapa se acerca a ella unos segundos
+   para enseñarla y luego vuelve a la ruta entera (salvo que toques el mapa). */
+let jamTimer = null, jamPrev = null;
+function cancelJamReturn() { clearTimeout(jamTimer); jamTimer = null; jamPrev = null; }
+function flyToAlert(a, { back = true } = {}) {
+  const route = state.route;
+  if (!map || !route || state.nav) return;
+  cancelJamReturn();
+  const pts = isJam(a) ? jamSpan(route, a) : [pointAtDistance(route, a.atS).p];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const b = L.latLngBounds(pts);
+  // Se vuelve exactamente a la vista de antes (si se encadenan varios, a la primera).
+  const prev = jamPrev || { c: map.getCenter(), z: map.getZoom() };
+  jamPrev = prev;
+  map.flyToBounds(b, { paddingTopLeft: [60, 80], paddingBottomRight: [60, 30], maxZoom: 16, duration: reduce ? 0 : 1.3, animate: !reduce });
+  if (back) {
+    jamTimer = setTimeout(() => {
+      jamTimer = null;
+      jamPrev = null;
+      if (state.route === route && !state.nav) map.flyTo(prev.c, prev.z, { duration: reduce ? 0 : 1.3, animate: !reduce });
+    }, 5500);
   }
 }
 
@@ -710,6 +769,11 @@ async function refreshTraffic() {
     if (route !== state.route) return;
     alerts.set('traffic', analyzeIncidents(route, inc));
     state.ttOk = true;
+    const jam = mainJam();
+    if (jam && !route.jamShown && !state.nav) {
+      route.jamShown = true;
+      setTimeout(() => { if (state.route === route && !state.nav) flyToAlert(jam); }, 900);
+    }
   } catch (e) {
     console.warn('Tráfico no disponible', e);
     if (/HTTP (400|401|403)/.test(e.message)) state.ttOk = false;
@@ -757,6 +821,18 @@ function renderPlanAlerts() {
     w.className = 'w';
     w.textContent = kickText(a, s, secPerM()).split(' · ').pop();
     li.append(d, t, w);
+    // Tocar un aviso acerca el mapa a ese punto.
+    if (!state.nav) {
+      li.classList.add('tap');
+      li.tabIndex = 0;
+      li.setAttribute('role', 'button');
+      li.title = 'Ver en el mapa';
+      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); li.click(); } });
+      li.addEventListener('click', () => {
+        flyToAlert(a);
+        $('routeCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }
     ul.appendChild(li);
   }
 }
@@ -954,6 +1030,7 @@ function startNav({ mirror = false } = {}) {
   if (!route) return;
   const sim = $('simToggle').checked || !state.gps;
   if (!state.gps && !$('simToggle').checked) toast('Sin GPS: arranco en modo simulación');
+  cancelJamReturn();
   state.nav = { s: 0, idx: 0, off: 0, lastReroute: 0, vs: {}, sim, simS: 0, arrived: false, speed: 0, over: false, hudNear: false };
   alerts.reset();
   hudSt.until = 0;

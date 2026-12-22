@@ -214,17 +214,22 @@ export function analyzeIncidents(route, incidents) {
     if (!map) continue;
     const g = inc.geometry || {};
     const pts = g.type === 'Point' ? [g.coordinates] : g.coordinates || [];
-    let hit = null;
-    for (const c of pts.slice(0, 40)) {
+    // Dónde empieza y dónde acaba la incidencia sobre tu ruta (para dibujar el tramo).
+    let hit = null, endS = -Infinity;
+    const step = Math.max(1, Math.ceil(pts.length / 60));
+    for (let i = 0; i < pts.length; i += i + step >= pts.length && i !== pts.length - 1 ? pts.length - 1 - i : step) {
+      const c = pts[i];
       const sn = snapToRoute(route, [c[1], c[0]], 0);
-      if (sn.dist < 40 && (!hit || sn.s < hit.s)) hit = sn;
+      if (sn.dist >= 40) continue;
+      if (!hit || sn.s < hit.s) hit = sn;
+      endS = Math.max(endS, sn.s);
     }
     if (!hit) continue;
     const [kind, sev, label] = map;
     const delay = pr.delay ? Math.round(pr.delay / 60) : 0;
     const desc = pr.events && pr.events[0] && pr.events[0].description;
     out.push({
-      id: 'tt-' + (pr.id || out.length), kind, sev, atS: hit.s,
+      id: 'tt-' + (pr.id || out.length), kind, sev, atS: hit.s, endS: Math.max(endS, hit.s), delay, tt: true, short: label,
       label: kind === 'accident' ? 'Incidencia' : 'Tráfico', unit: 'dist',
       title: delay ? `${label}: +${delay} min` : label,
       sub: desc || [pr.from, pr.to].filter(Boolean).join(' → '),

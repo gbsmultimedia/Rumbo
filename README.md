@@ -48,6 +48,8 @@ Después abre `http://localhost:8000`. Marca «Simular trayecto» si no tienes G
 
 La clave se guarda solo en tu móvil. Sin ella, la app funciona igual pero no avisa de atascos ni accidentes.
 
+En el mapa, las retenciones y los cortes se pintan sobre la ruta en rojo oscuro, con rayas blancas que avanzan, y una etiqueta con el retraso. Al calcular la ruta, si hay una retención, el mapa se acerca a ella unos segundos y luego vuelve a la ruta entera (si tocas el mapa, se queda donde estás). En «En tu ruta», tocar un aviso acerca el mapa a ese punto.
+
 ## Villavesas (autobuses urbanos de Pamplona)
 
 En la pantalla principal, el botón «Villavesas cerca de ti» muestra las paradas a menos de 600 m de donde estás, con las líneas que pasan, hacia dónde van y cuánto falta para las próximas salidas.

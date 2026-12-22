@@ -5,6 +5,8 @@ import { isSilent, maneuverText, arrowSvg, laneInfo, lanesHtml } from './guide.j
 import { initBusScreen, loadBusData, fmtClockMin, realtimeLink, copyStopId, REALTIME_URL } from './bus.js';
 import { planTrip, buildTransitRoute, busManeuver, busSpeech, busInfo } from './transit.js';
 import { initRadio, duck } from './radio.js';
+import { junctionHtml } from './junction.js';
+import * as map3d from './map3d.js';
 import { AlertCenter, analyzeWeather, analyzeIncidents, samplePoints, routeBBox, kickText, hudText, COLORS, ICONS } from './alerts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,7 +14,7 @@ const params = new URLSearchParams(location.search);
 
 /* ---------------- Ajustes ---------------- */
 
-const DEFAULTS = { calma: true, voz: true, heladas: true, ttKey: '', mode: 'coche', bike: 'carril', flip: true, axis: 'v', stretch: 1, claro: false, temaAuto: true, norteArriba: false, brilloAviso: 0, radioPais: '', radioVol: 0.9, recents: [] };
+const DEFAULTS = { calma: true, voz: true, heladas: true, ttKey: '', mode: 'coche', bike: 'carril', flip: true, axis: 'v', stretch: 1, claro: false, temaAuto: true, norteArriba: false, brilloAviso: 0, radioPais: '', radioVol: 0.9, mapa3d: true, recents: [] };
 const settings = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('rumbo') || '{}'));
 const save = () => localStorage.setItem('rumbo', JSON.stringify(settings));
 
@@ -176,11 +178,12 @@ function moveMapTo(slotId) {
    mapas, así que giramos su contenedor: lo hacemos lo bastante grande para que al
    girar no queden esquinas vacías, con el centro (tu posición) como eje. */
 const rot = { on: false, deg: 0 };
+let use3d = false;        // la navegación va con el mapa 3D (MapLibre)
 function layoutMap() {
   if (!map) return;
   const el = map.getContainer();
   const slot = $('slotNav');
-  const on = !!state.nav && !settings.norteArriba && el.parentNode === slot;
+  const on = !!state.nav && !settings.norteArriba && el.parentNode === slot && !use3d;
   const center = state.nav && map.getCenter();
   if (on) {
     const w = slot.clientWidth, h = slot.clientHeight;
@@ -216,14 +219,66 @@ function applyBearing(b, now = false) {
 function renderCompass() {
   const b = $('btnCompass');
   if (!b) return;
-  b.querySelector('svg').style.transform = `rotate(${-rot.deg}deg)`;
+  b.querySelector('svg').style.transform = `rotate(${-(use3d ? rot.b3d || 0 : rot.deg)}deg)`;
+  const t = $('btn3d');
+  t.setAttribute('aria-pressed', String(!!settings.mapa3d));
+  t.textContent = settings.mapa3d ? '3D' : '2D';
+  t.setAttribute('aria-label', settings.mapa3d ? 'Mapa en 3D. Pulsa para verlo plano' : 'Mapa plano. Pulsa para verlo en 3D');
   b.setAttribute('aria-pressed', String(!settings.norteArriba));
   b.setAttribute('aria-label', settings.norteArriba ? 'Mapa con el norte arriba. Pulsa para orientarlo según la marcha' : 'Mapa orientado según la marcha. Pulsa para poner el norte arriba');
 }
+/* ---- Mapa 3D ---- */
+function sync3d() {
+  const r = state.route;
+  if (!r) return;
+  const jams = [], points = [];
+  for (const a of alerts.all()) {
+    if (isJam(a)) jams.push(jamSpan(r, a));
+    else points.push({ p: pointAtDistance(r, a.atS).p, color: COLORS[a.kind] });
+  }
+  map3d.setData({ route: r, jams, points });
+}
+async function enable3d() {
+  if (!state.nav || use3d) return;
+  const nav = state.nav;
+  const p = meMarker && map.hasLayer(meMarker) ? [meMarker.getLatLng().lat, meMarker.getLatLng().lng] : state.route.coords[0];
+  sync3d();
+  const ok = await map3d.start($('slotNav'), {
+    theme: document.documentElement.dataset.theme === 'claro' ? 'claro' : 'oscuro',
+    center: p, zoom: ZOOM[state.route.mode],
+    onUserMove: () => { if (state.nav) { follow = false; $('btnRecenter').hidden = false; } }
+  });
+  if (state.nav !== nav || !settings.mapa3d) { map3d.hide(); return; }
+  if (!ok) {
+    toast('El mapa 3D no está disponible ahora; sigo con el plano', 3000);
+    return;
+  }
+  use3d = true;
+  $('app').classList.add('map3d');
+  layoutMap();
+  sync3d();
+  if (state.nav.lastFix) onFix(state.nav.lastFix);
+}
+function disable3d() {
+  if (!use3d) { map3d.hide(); return; }
+  use3d = false;
+  map3d.hide();
+  $('app').classList.remove('map3d');
+  layoutMap();
+  if (state.nav && state.nav.lastFix) { map.invalidateSize(); onFix(state.nav.lastFix); }
+}
+$('btn3d').addEventListener('click', () => {
+  settings.mapa3d = !settings.mapa3d;
+  save();
+  renderCompass();
+  if (settings.mapa3d) enable3d(); else disable3d();
+});
+
 $('btnCompass').addEventListener('click', () => {
   settings.norteArriba = !settings.norteArriba;
   save();
   layoutMap();
+  if (use3d && state.nav && state.nav.lastFix) onFix(state.nav.lastFix);
   toast(settings.norteArriba ? 'Mapa con el norte arriba' : 'Mapa orientado según la marcha', 1800);
 });
 window.addEventListener('resize', () => { if (rot.on) { rot.on = false; layoutMap(); } });
@@ -252,6 +307,7 @@ function drawRoute(route) {
   // Si el mapa estaba en plena animación, Leaflet puede dejar la línea sin pintar: la repintamos.
   map.once('moveend', () => { routeGlow.redraw(); routeLine.redraw(); });
   setTimeout(() => { routeGlow.redraw(); routeLine.redraw(); }, 400);
+  if (use3d) sync3d();
 }
 
 // Tramo de la ruta entre s0 y s1 (metros desde el inicio).
@@ -297,6 +353,7 @@ function drawAlertMarkers() {
       interactive: false, keyboard: false
     }).addTo(alertLayer);
   }
+  if (use3d) sync3d();
 }
 
 /* Al calcular la ruta, si hay una retención, el mapa se acerca a ella unos segundos
@@ -1040,7 +1097,9 @@ function startNav({ mirror = false } = {}) {
   $('sheet').hidden = true;
   setScreen('nav');
   rot.deg = 0;
+  rot.b3d = 0;
   moveMapTo('slotNav');
+  if (settings.mapa3d) enable3d();
   map.setZoom(ZOOM[route.mode]);
   keepAwake();
   const g = nextGuide(0);
@@ -1072,6 +1131,7 @@ function stopNav() {
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   exitHud();
+  disable3d();
   setScreen('plan');
   layoutMap();
   if (state.route) {
@@ -1108,12 +1168,22 @@ function onFix(fix) {
   nav.speed = fix.speed || 0;
   const heading = fix.heading != null && !isNaN(fix.heading) && nav.speed > 1
     ? fix.heading : bearing(route.coords[nav.idx], route.coords[Math.min(nav.idx + 1, route.coords.length - 1)]);
-  setMe(fix.p, heading);
+  nav.lastFix = fix;
   // Rumbo del mapa: hacia dónde va la ruta 30 m por delante (más estable que el del GPS).
-  applyBearing(sn.dist <= thr ? bearing(pointAtDistance(route, nav.s).p, pointAtDistance(route, Math.min(route.distance, nav.s + 30)).p) : heading);
-  if (follow) {
-    const z = (route.mode === 'coche' && nav.speed > 17) || (route.mode === 'bus' && nav.speed > 5) ? 16 : ZOOM[route.mode];
-    map.setView(fix.p, z, { animate: true, duration: 0.8 });
+  const ahead = sn.dist <= thr ? bearing(pointAtDistance(route, nav.s).p, pointAtDistance(route, Math.min(route.distance, nav.s + 30)).p) : heading;
+  const z = (route.mode === 'coche' && nav.speed > 17) || (route.mode === 'bus' && nav.speed > 5) ? 16 : ZOOM[route.mode];
+  if (use3d) {
+    map3d.setMe(fix.p, heading);
+    // Pequeñas oscilaciones del rumbo no giran la cámara.
+    const prev = rot.b3d || 0;
+    const d = ((ahead - prev) % 360 + 540) % 360 - 180;
+    if (Math.abs(d) >= 4 || settings.norteArriba) rot.b3d = settings.norteArriba ? 0 : prev + d;
+    if (follow) map3d.follow(fix.p, { bearing: rot.b3d, zoom: z + 0.3, pitch: settings.norteArriba ? 35 : 58 });
+    renderCompass();
+  } else {
+    setMe(fix.p, heading);
+    applyBearing(ahead);
+    if (follow) map.setView(fix.p, z, { animate: true, duration: 0.8 });
   }
   const remaining = Math.max(0, route.distance - nav.s);
   if (remaining < 25 || haversine(fix.p, route.coords[route.coords.length - 1]) < 20) {
@@ -1196,7 +1266,9 @@ function renderGuidance() {
   const near = dist <= HUD_NEAR;
   const showMan = dist <= prep || near;
   const intensity = near ? 1 : showMan ? 0.6 + 0.4 * Math.min(1, Math.max(0, (prep - dist) / Math.max(1, prep - HUD_NEAR))) : 0.45;
-  setHudArrow(showMan ? g : STRAIGHT, showMan ? gi : -1);
+  // Rotondas: al acercarte, la vista de cruce con el mapa real debajo.
+  const jv = near && isRoundabout(g) && route.mode !== 'bus';
+  setHudArrow(showMan ? g : STRAIGHT, showMan ? (jv ? 'jv' + gi : gi) : -1, jv);
   $('hudMain').style.setProperty('--int', intensity.toFixed(2));
   const hudLanes = !!lanes && showMan;
   $('hudLanes').hidden = !hudLanes;
@@ -1277,7 +1349,8 @@ $('btnStop').addEventListener('click', stopNav);
 $('btnRecenter').addEventListener('click', () => {
   follow = true;
   $('btnRecenter').hidden = true;
-  if (state.gps || state.nav) map.setView(meMarker.getLatLng(), ZOOM[state.route.mode]);
+  if (use3d && state.nav && state.nav.lastFix) onFix(state.nav.lastFix);
+  else if (state.gps || state.nav) map.setView(meMarker.getLatLng(), ZOOM[state.route.mode]);
 });
 
 /* ---------------- Simulación ---------------- */
@@ -1336,11 +1409,14 @@ function updateHudSide() {
 }
 
 // Cambia la flecha con un fundido, solo cuando cambia de verdad.
-function setHudArrow(g, key) {
+function setHudArrow(g, key, jv = false) {
   if (hudSt.arrowKey === key) return;
   hudSt.arrowKey = key;
   const el = $('hudArrow');
-  el.innerHTML = arrowSvg(g, '', { anim: key !== -1 });
+  let html = null;
+  if (jv) try { html = junctionHtml(state.route, g); } catch (e) { console.warn('Vista de cruce', e); }
+  el.classList.toggle('is-jv', !!html);
+  el.innerHTML = html || arrowSvg(g, '', { anim: key !== -1 });
   el.classList.remove('swap');
   void el.offsetWidth;
   el.classList.add('swap');

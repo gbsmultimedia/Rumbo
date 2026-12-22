@@ -71,8 +71,10 @@ Los horarios salen de los datos abiertos (GTFS) del Transporte Urbano Comarcal, 
 
 ## Indicaciones y modo espejo
 
-- El mapa de la navegación gira según la marcha: lo que tienes delante queda siempre arriba y tu posición va en la parte baja de la pantalla, para ver más camino. La brújula de la derecha lo cambia a «norte arriba» y vuelta. Si mueves el mapa con el dedo, «Centrar» lo devuelve a tu posición.
-- Las flechas tienen una flechita blanca que recorre el trazo rojo una y otra vez (es lo que mejor se ve en el reflejo). Las rotondas se dibujan con su anillo, las salidas que dejas atrás y la tuya en rojo, con el número de salida grande en el centro.
+- La navegación va con un mapa en 3D: inclinado, con los edificios en volumen y girado según la marcha. Sale de OpenFreeMap (mapas vectoriales libres hechos con datos de OpenStreetMap) y se dibuja con MapLibre. El botón «3D» de la derecha lo cambia al mapa plano de siempre y vuelta. Si el móvil no puede con el 3D o no hay conexión, la app sigue con el mapa plano.
+- En el mapa plano, el mapa también gira según la marcha: lo que tienes delante queda siempre arriba y tu posición va en la parte baja de la pantalla, para ver más camino. La brújula de la derecha lo cambia a «norte arriba» y vuelta. Si mueves el mapa con el dedo, «Centrar» lo devuelve a tu posición.
+- Las flechas tienen una flechita blanca que recorre el trazo rojo una y otra vez (es lo que mejor se ve en el reflejo). Las rotondas se dibujan con su anillo y sus salidas como calzada gris, tu recorrido en rojo y el número de salida grande en el centro.
+- En el modo espejo y en «Flechas», al llegar a menos de 300 m de una rotonda, la flecha cambia a la vista de cruce: el mapa real de la rotonda (girado para que entres por abajo y fundido a negro por los bordes) con tu recorrido en rojo, que se va dibujando una y otra vez con una flechita blanca en la punta. El número de salida aparece en grande en un círculo.
 - La voz dice el nombre de la calle una sola vez, en el primer aviso. Después solo dice la maniobra («Ahora, gira a la derecha»). En las rotondas solo avisa de la salida que hay que tomar.
 - Si OpenStreetMap tiene los carriles de un cruce, una rotonda o una salida, aparece una flecha por carril y se resaltan las que te sirven. La voz lo dice una vez («colócate en el carril derecho»).
 - Límite de velocidad: una señal junto a tu velocidad. Si lo superas en 3 km/h o más, tu velocidad se enmarca en rojo y parpadea suavemente hasta que bajes.
@@ -107,6 +109,7 @@ Los horarios salen de los datos abiertos (GTFS) del Transporte Urbano Comarcal, 
 | Para qué | Servicio |
 |---|---|
 | Mapa | OpenStreetMap (teselas oscurecidas con un filtro) |
+| Mapa 3D de la navegación | OpenFreeMap (tiles.openfreemap.org) con MapLibre GL (`vendor/maplibre`) |
 | Rutas en coche y a pie | OSRM (routing.openstreetmap.de) |
 | Rutas en bici | BRouter (brouter.de); si falla, OSRM bici |
 | Búsqueda de direcciones | Photon (photon.komoot.io) |
@@ -136,6 +139,8 @@ js/guide.js           Textos e iconos de las maniobras
 js/geo.js             Cálculos geográficos y formatos
 js/bus.js             Villavesas: paradas cercanas, salidas y recorridos
 js/transit.js         Villavesas: planificador de A a B con transbordos
+js/map3d.js           Mapa 3D de la navegación (MapLibre + OpenFreeMap)
+js/junction.js        Vista de cruce de las rotondas en el modo espejo
 js/radio.js           Radio por internet: rueda de estilos, emisoras y bajada de volumen al hablar
 data/villavesas.json  Horarios de villavesas (se regenera cada día)
 scripts/build_villavesas.py   Convierte el GTFS en data/villavesas.json

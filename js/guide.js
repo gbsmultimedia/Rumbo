@@ -96,7 +96,7 @@ const r1 = (n) => Math.round(n * 10) / 10;
 const polar = (deg, r, cx = 24, cy = 24) => [r1(cx + r * Math.sin(deg * Math.PI / 180)), r1(cy - r * Math.cos(deg * Math.PI / 180))];
 
 // Punta de flecha rellena en (x,y) mirando hacia `deg` (0 = arriba, sentido horario).
-function head([x, y], deg, s = 7.5) {
+export function head([x, y], deg, s = 7.5) {
   const a = deg * Math.PI / 180, ux = Math.sin(a), uy = -Math.cos(a), nx = Math.cos(a), ny = Math.sin(a);
   const bx = x - ux, by = y - uy;
   return `M${r1(bx + ux * s * 1.15)} ${r1(by + uy * s * 1.15)}L${r1(bx + nx * s)} ${r1(by + ny * s)}L${r1(bx - nx * s)} ${r1(by - ny * s)}Z`;
@@ -106,31 +106,36 @@ export const isRoundaboutStep = (s) => !!s && ['roundabout', 'rotary', 'roundabo
 
 // Rotonda: se entra por abajo y se gira en el sentido de la circulación
 // (antihorario donde se conduce por la derecha). `a` es el ángulo de la salida.
-function roundaboutShape(step) {
-  const R = 9;
+// El anillo es grande para que el número de salida quepa holgado en el centro.
+export const RB = { R: 12.5, cy: 25 };
+export function roundaboutAngle(step) {
   let a = step.turn != null ? step.turn : MOD_ANGLE[step.mod] ?? 90;
-  const left = step.side === 'left';
-  if (left) a = -a;                      // se dibuja como por la derecha y se refleja
-  a = Math.max(-150, Math.min(155, a > 165 ? -150 : a));
+  if (step.side === 'left') a = -a;      // se dibuja como por la derecha y se refleja
+  return Math.max(-150, Math.min(155, a > 165 ? -150 : a));
+}
+function roundaboutShape(step) {
+  const { R, cy } = RB;
+  const P = (deg, r) => polar(deg, r, 24, cy);
+  const a = roundaboutAngle(step);
   const travel = 180 - a;                // grados recorridos dentro del anillo
-  const p0 = polar(180, R), p1 = polar(a, R), end = polar(a, R + 6.5);
-  const d = `M24 47V${p0[1]}A${R} ${R} 0 ${travel > 180 ? 1 : 0} 0 ${p1[0]} ${p1[1]}L${end[0]} ${end[1]}`;
+  const p0 = P(180, R), p1 = P(a, R), end = P(a, R + 7.5);
+  const d = `M24 49V${p0[1]}A${R} ${R} 0 ${travel > 180 ? 1 : 0} 0 ${p1[0]} ${p1[1]}L${end[0]} ${end[1]}`;
   // Salidas que dejas atrás (repartidas entre la entrada y la tuya) y alguna más después.
   const n = Math.max(1, step.exit || 1);
   const stubs = [];
   for (let k = 1; k < n; k++) stubs.push(180 - (travel * k) / n);
   if (travel < 300) stubs.push(a - Math.min(60, (360 - travel) / 2));
-  const stubD = stubs.map((g) => { const q0 = polar(g, R + 2), q1 = polar(g, R + 7); return `M${q0[0]} ${q0[1]}L${q1[0]} ${q1[1]}`; }).join('');
-  return { d, end, dir: a, ring: { R, stubD }, left };
+  const stubD = stubs.map((g) => { const q0 = P(g, R), q1 = P(g, R + 8); return `M${q0[0]} ${q0[1]}L${q1[0]} ${q1[1]}`; }).join('');
+  return { d, end, dir: a, ring: { R, cy, stubD }, left: step.side === 'left' };
 }
 
 let uid = 0;
-const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Flechitas blancas que recorren el trazo.
-function flow(id, len = 1) {
+export function flow(id, len = 1, k = 1) {
   const dur = (1.3 + 0.5 * len).toFixed(1);
-  const chev = (begin) => `<path class="flow" d="M-2.6-3.4 1.8 0-2.6 3.4" fill="none" stroke-width="2.4" opacity="0">` +
+  const chev = (begin) => `<path class="flow" d="M${-2.6 * k} ${-3.4 * k} ${1.8 * k} 0 ${-2.6 * k} ${3.4 * k}" fill="none" stroke-width="${2.4 * k}" opacity="0">` +
     `<animateMotion dur="${dur}s" begin="${begin}s" repeatCount="indefinite" rotate="auto" calcMode="linear" keyPoints="0;1" keyTimes="0;1"><mpath href="#${id}"/></animateMotion>` +
     `<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.12;.82;1" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/></path>`;
   return chev(0) + chev((dur / 2).toFixed(2));
@@ -152,12 +157,13 @@ export function arrowSvg(step, cls = '', { anim = true } = {}) {
   }
   const mirror = sh.left ? ' transform="matrix(-1 0 0 1 48 0)"' : '';
   let body = '';
-  if (rb) body += `<circle class="rb-ring" cx="24" cy="24" r="${sh.ring.R}" stroke-width="2.6"/><path class="rb-ring" d="${sh.ring.stubD}" stroke-width="2.6"/>`;
-  body += `<path id="${id}" d="${sh.d}" stroke="currentColor" stroke-width="6"/>` +
-    `<path d="${head(sh.end, sh.dir)}" fill="currentColor" stroke="currentColor" stroke-width="1.5"/>`;
+  // En las rotondas el anillo y las salidas son «calzada» gris; encima, tu recorrido en rojo.
+  if (rb) body += `<circle class="rb-ring" cx="24" cy="${sh.ring.cy}" r="${sh.ring.R}" stroke-width="5.5"/><path class="rb-ring" d="${sh.ring.stubD}" stroke-width="5.5"/>`;
+  body += `<path id="${id}" d="${sh.d}" stroke="currentColor" stroke-width="${rb ? 4.6 : 6}"/>` +
+    `<path d="${head(sh.end, sh.dir, rb ? 6.2 : 7.5)}" fill="currentColor" stroke="currentColor" stroke-width="1.5"/>`;
   if (anim && !reduceMotion()) body += flow(id, rb ? 1.4 : 1);
-  const num = rb && step.exit ? `<text class="rb-num" x="24" y="24" dy=".36em" text-anchor="middle" font-size="13.5" font-weight="900" stroke="none">${step.exit}</text>` : '';
-  return `<svg class="mv ${cls}" viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g${mirror}>${body}</g>${num}</svg>`;
+  const num = rb && step.exit ? `<text class="rb-num" x="24" y="${RB.cy}" dy=".35em" text-anchor="middle" font-size="14" font-weight="800" stroke="none">${step.exit}</text>` : '';
+  return `<svg class="mv ${cls}" viewBox="0 0 48 48" overflow="visible" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g${mirror}>${body}</g>${num}</svg>`;
 }
 
 /* ---------------- Carriles ---------------- */
